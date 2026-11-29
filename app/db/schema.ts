@@ -44,7 +44,7 @@ export enum TeamMemberRole {
 
 // What a Notification is about. Each kind names what its reference id points
 // at: a Refund Request for the refund kinds, a comment for the question kinds,
-// a coupon (Team Seat) for seat claimed.
+// a Team Seat for seat claimed.
 export enum NotificationKind {
   RefundDecided = "refund_decided",
   RefundRequested = "refund_requested",
@@ -396,7 +396,7 @@ export const notifications = sqliteTable(
       .notNull()
       .references(() => users.id),
     kind: text("kind").notNull().$type<NotificationKind>(),
-    // A refund request id, comment id or coupon id, depending on the kind.
+    // A Refund Request id, comment id or Team Seat id, depending on the kind.
     referenceId: integer("reference_id").notNull(),
     actorUserId: integer("actor_user_id")
       .notNull()

@@ -169,7 +169,7 @@ export async function action({ request }: Route.ActionArgs) {
 
   try {
     createComment({
-      authorId: access.userId!,
+      authorId: access.userId,
       lessonId: question.lessonId,
       parentId: question.id,
       body: parsed.data.body,

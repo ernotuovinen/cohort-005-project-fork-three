@@ -2959,7 +2959,13 @@ This course is still in draft while the cluster examples are rewritten against t
     })
     .from(schema.coupons)
     .where(isNotNull(schema.coupons.redeemedByUserId))
-    .all();
+    .all()
+    // isNotNull does not narrow the row type, so narrow here too.
+    .flatMap(({ learnerId, redeemedAt, ...seat }) =>
+      learnerId !== null && redeemedAt !== null
+        ? [{ ...seat, learnerId, redeemedAt }]
+        : []
+    );
   const teamAdmins = db
     .select({
       teamId: schema.teamMembers.teamId,
@@ -2971,7 +2977,7 @@ This course is still in draft while the cluster examples are rewritten against t
   const latestClaimOfTeam = new Map<number, string>();
   for (const seat of claimedSeats) {
     const latest = latestClaimOfTeam.get(seat.teamId);
-    if (seat.redeemedAt && (!latest || seat.redeemedAt > latest))
+    if (!latest || seat.redeemedAt > latest)
       latestClaimOfTeam.set(seat.teamId, seat.redeemedAt);
   }
   const seatNotifications = claimedSeats.flatMap((seat) =>
@@ -2985,8 +2991,8 @@ This course is still in draft while the cluster examples are rewritten against t
         recipientUserId: teamAdmin.userId,
         kind: NotificationKind.SeatClaimed,
         referenceId: seat.id,
-        actorUserId: seat.learnerId!,
-        createdAt: seat.redeemedAt!,
+        actorUserId: seat.learnerId,
+        createdAt: seat.redeemedAt,
         readAt:
           seat.redeemedAt === latestClaimOfTeam.get(seat.teamId)
             ? null

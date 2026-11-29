@@ -8,17 +8,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "~/components/ui/popover";
+import type { NotificationSummary } from "~/lib/notifications";
 
-/** One Notification as the layout loader hands it to the UI, already rendered. */
-export interface NotificationSummary {
-  id: number;
-  kind: NotificationKind;
-  /** One line with markdown-style `**bold**` around the actor and the course. */
-  text: string;
-  link: string;
-  createdAt: string;
-  read: boolean;
-}
+export type { NotificationSummary };
 
 /** Where the bell posts read state; see app/routes/api.notifications.ts. */
 const NOTIFICATIONS_ACTION = "/api/notifications";
@@ -67,7 +59,7 @@ export function NotificationRow({
   notification: NotificationSummary;
   onOpen?: () => void;
 }) {
-  const Icon = kindIcons[notification.kind] ?? Bell;
+  const Icon = kindIcons[notification.kind];
   const unread = !notification.read;
 
   return (

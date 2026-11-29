@@ -191,7 +191,7 @@ export async function requireContentAccess(
 export async function requireStaff(
   request: Request,
   courseId: number
-): Promise<Access> {
+): Promise<Access & { userId: number }> {
   const access = await getAccess(request, courseId);
 
   if (!access.userId) {
@@ -202,7 +202,7 @@ export async function requireStaff(
     throw data("Only this course's instructor can do that.", { status: 403 });
   }
 
-  return access;
+  return { ...access, userId: access.userId };
 }
 
 /**

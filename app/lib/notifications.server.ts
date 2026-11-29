@@ -17,6 +17,7 @@ import {
   UserRole,
 } from "~/db/schema";
 import { isCourseStaff, isUserEnrolled } from "~/lib/access.server";
+import type { NotificationSummary } from "~/lib/notifications";
 
 // Notifications (see GLOSSARY.md): the only module that touches the
 // notifications table. Write sites call `notify` right after writing the row
@@ -154,14 +155,14 @@ const kinds: Record<NotificationKind, KindRules> = {
   [NotificationKind.SeatClaimed]: {
     // Every Team Admin of the team that owns the Team Seat. `notify` drops a
     // Team Admin who claims a seat on their own Team Licence.
-    recipients(couponId) {
+    recipients(teamSeatId) {
       return db
         .select({ id: teamMembers.userId })
         .from(coupons)
         .innerJoin(teamMembers, eq(teamMembers.teamId, coupons.teamId))
         .where(
           and(
-            eq(coupons.id, couponId),
+            eq(coupons.id, teamSeatId),
             eq(teamMembers.role, TeamMemberRole.Admin)
           )
         )
@@ -170,8 +171,8 @@ const kinds: Record<NotificationKind, KindRules> = {
     },
     render({ referenceId, actorUserId }) {
       const link = "/team";
-      // The learner is the actor: a Team Seat is claimed once and the row
-      // records who claimed it, so the actor and the redeemer are the same.
+      // The learner is the actor: a Team Seat is claimed once, and the learner
+      // who claimed it is the one who did the thing notified about.
       const seat = db
         .select({ learnerName: users.name, courseTitle: courses.title })
         .from(coupons)
@@ -179,7 +180,7 @@ const kinds: Record<NotificationKind, KindRules> = {
         .innerJoin(users, eq(users.id, actorUserId))
         .where(eq(coupons.id, referenceId))
         .get();
-      // Coupons, users and courses are never deleted; the fallback only keeps
+      // Team Seats, users and courses are never deleted; the fallback only keeps
       // render total.
       if (!seat) return { text: "A Team Seat was claimed", link };
       return {
@@ -289,9 +290,9 @@ export function countUnreadNotifications(userId: number): number {
  */
 export function markNotificationRead(
   notificationId: number,
-  userId: number,
-  now: Date = new Date()
+  userId: number
 ): boolean {
+  const now = new Date();
   const marked = db
     .update(notifications)
     .set({
@@ -309,12 +310,9 @@ export function markNotificationRead(
 }
 
 /** Marks every Unread Notification of `userId` read. */
-export function markAllNotificationsRead(
-  userId: number,
-  now: Date = new Date()
-): void {
+export function markAllNotificationsRead(userId: number): void {
   db.update(notifications)
-    .set({ readAt: now.toISOString() })
+    .set({ readAt: new Date().toISOString() })
     .where(unreadFor(userId))
     .run();
 }
@@ -331,4 +329,17 @@ export function renderNotification(
   notification: Notification
 ): RenderedNotification {
   return kinds[notification.kind].render(notification);
+}
+
+/** A Notification in the shape the bell and the notifications page show. */
+export function summarizeNotification(
+  notification: Notification
+): NotificationSummary {
+  return {
+    id: notification.id,
+    kind: notification.kind,
+    ...renderNotification(notification),
+    createdAt: notification.createdAt,
+    read: notification.readAt !== null,
+  };
 }

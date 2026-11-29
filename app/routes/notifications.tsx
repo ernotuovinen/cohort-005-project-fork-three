@@ -4,12 +4,10 @@ import type { Route } from "./+types/notifications";
 import { requireUserId } from "~/lib/access.server";
 import {
   listNotifications,
-  renderNotification,
+  summarizeNotification,
 } from "~/lib/notifications.server";
-import {
-  NotificationRow,
-  type NotificationSummary,
-} from "~/components/notification-bell";
+import type { NotificationSummary } from "~/lib/notifications";
+import { NotificationRow } from "~/components/notification-bell";
 import { Button } from "~/components/ui/button";
 
 export function meta() {
@@ -25,15 +23,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   // Every Notification, newest first, rendered the same way the layout
   // renders the bell's five. No pagination: rows are never deleted, but a
   // user's volume is small enough to list in full for now.
-  const notifications: NotificationSummary[] = listNotifications(userId).map(
-    (notification) => ({
-      id: notification.id,
-      kind: notification.kind,
-      ...renderNotification(notification),
-      createdAt: notification.createdAt,
-      read: notification.readAt !== null,
-    })
-  );
+  const notifications = listNotifications(userId).map(summarizeNotification);
 
   return { notifications };
 }
@@ -82,7 +72,9 @@ export default function Notifications({ loaderData }: Route.ComponentProps) {
           <p className="text-muted-foreground">
             {unread.length > 0
               ? `${unread.length} unread`
-              : "You're all caught up."}
+              : notifications.length === 0
+                ? "No notifications yet"
+                : "You're all caught up."}
           </p>
         </div>
         <markAll.Form method="post" action="/api/notifications">
@@ -103,8 +95,7 @@ export default function Notifications({ loaderData }: Route.ComponentProps) {
       {notifications.length === 0 && (
         <div className="rounded-xl border p-12 text-center text-sm text-muted-foreground">
           <Bell className="mx-auto mb-3 size-8" />
-          No notifications yet. When someone acts on something of yours, it
-          shows up here.
+          You're all caught up.
         </div>
       )}
     </div>

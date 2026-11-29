@@ -8,9 +8,8 @@ import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
 import {
   countUnreadNotifications,
   listNotifications,
-  renderNotification,
+  summarizeNotification,
 } from "~/lib/notifications.server";
-import type { NotificationSummary } from "~/components/notification-bell";
 import { eq, and, or, sql, desc } from "drizzle-orm";
 import { db } from "~/db";
 import {
@@ -182,15 +181,9 @@ const BELL_NOTIFICATION_COUNT = 5;
 
 /** The bell's data: the unread count and the most recent rendered rows. */
 function getBellNotifications(userId: number) {
-  const recent: NotificationSummary[] = listNotifications(userId)
+  const recent = listNotifications(userId)
     .slice(0, BELL_NOTIFICATION_COUNT)
-    .map((notification) => ({
-      id: notification.id,
-      kind: notification.kind,
-      ...renderNotification(notification),
-      createdAt: notification.createdAt,
-      read: notification.readAt !== null,
-    }));
+    .map(summarizeNotification);
   return { unreadCount: countUnreadNotifications(userId), recent };
 }
 
