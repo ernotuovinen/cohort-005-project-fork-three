@@ -1,7 +1,14 @@
 import { eq } from "drizzle-orm";
 import { db } from "~/db";
-import { comments, courses, lessons, modules } from "~/db/schema";
+import {
+  comments,
+  courses,
+  lessons,
+  modules,
+  NotificationKind,
+} from "~/db/schema";
 import { assertValidCommentBody } from "~/lib/comments";
+import { notify } from "~/lib/notifications.server";
 
 type NewComment = {
   authorId: number;
@@ -52,9 +59,19 @@ export function createComment({
     }
   }
 
-  return db
+  const comment = db
     .insert(comments)
     .values({ userId: authorId, lessonId, parentId, body: trimmed })
     .returning()
     .get();
+
+  notify(
+    parentId === null
+      ? NotificationKind.NewQuestion
+      : NotificationKind.StaffReply,
+    comment.id,
+    authorId
+  );
+
+  return comment;
 }

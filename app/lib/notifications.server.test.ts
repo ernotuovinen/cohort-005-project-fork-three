@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { eq } from "drizzle-orm";
 import { createTestDb, seedBaseData } from "~/test/setup";
 import * as schema from "~/db/schema";
 import { NotificationKind, RefundStatus, UserRole } from "~/db/schema";
@@ -20,6 +21,7 @@ import {
   renderNotification,
 } from "./notifications.server";
 import { applyRefundDecision } from "./refunds.server";
+import { createComment } from "./comments.server";
 
 let base: ReturnType<typeof seedBaseData>;
 let admin: typeof schema.users.$inferSelect;
@@ -236,5 +238,165 @@ describe("read state", () => {
 
     expect(countUnreadNotifications(base.user.id)).toBe(0);
     expect(countUnreadNotifications(other.id)).toBe(3);
+  });
+});
+
+/** A lesson in the base course, so learners and staff have somewhere to ask. */
+function addLesson() {
+  const courseModule = testDb
+    .insert(schema.modules)
+    .values({ courseId: base.course.id, title: "Basics", position: 1 })
+    .returning()
+    .get();
+  return testDb
+    .insert(schema.lessons)
+    .values({ moduleId: courseModule.id, title: "First Steps", position: 1 })
+    .returning()
+    .get();
+}
+
+function ask(authorId: number, lessonId: number) {
+  return createComment({
+    authorId,
+    lessonId,
+    parentId: null,
+    body: "How does this work?",
+  });
+}
+
+function reply(authorId: number, question: { id: number; lessonId: number }) {
+  return createComment({
+    authorId,
+    lessonId: question.lessonId,
+    parentId: question.id,
+    body: "Like this.",
+  });
+}
+
+describe("new question", () => {
+  it("notifies the course's Instructor and links to the Questions page", () => {
+    const lesson = addLesson();
+
+    ask(base.user.id, lesson.id);
+
+    expect(
+      listNotifications(base.instructor.id).map(renderNotification)
+    ).toEqual([
+      {
+        text: "**Test User** asked a question on **First Steps**",
+        link: "/instructor/questions",
+      },
+    ]);
+    expect(listNotifications(base.user.id)).toHaveLength(0);
+    expect(listNotifications(admin.id)).toHaveLength(0);
+  });
+
+  it("never notifies the Instructor about their own question", () => {
+    const lesson = addLesson();
+
+    ask(base.instructor.id, lesson.id);
+
+    expect(listNotifications(base.instructor.id)).toHaveLength(0);
+  });
+});
+
+describe("staff reply", () => {
+  function enroll(userId: number) {
+    return testDb
+      .insert(schema.enrollments)
+      .values({ userId, courseId: base.course.id })
+      .returning()
+      .get();
+  }
+
+  it("notifies the question's author when the Instructor replies, linking to the reply", () => {
+    const lesson = addLesson();
+    enroll(base.user.id);
+    const question = ask(base.user.id, lesson.id);
+
+    const answer = reply(base.instructor.id, question);
+
+    expect(listNotifications(base.user.id).map(renderNotification)).toEqual([
+      {
+        text: "**Test Instructor** replied to your question on **First Steps**",
+        link: `/courses/test-course/lessons/${lesson.id}#comment-${answer.id}`,
+      },
+    ]);
+  });
+
+  it("notifies the question's author when an Admin replies", () => {
+    const lesson = addLesson();
+    enroll(base.user.id);
+    const question = ask(base.user.id, lesson.id);
+
+    reply(admin.id, question);
+
+    expect(listNotifications(base.user.id).map(renderNotification)).toEqual([
+      expect.objectContaining({
+        text: "**Ada Admin** replied to your question on **First Steps**",
+      }),
+    ]);
+  });
+
+  it("writes nothing when another learner replies", () => {
+    const lesson = addLesson();
+    const other = addUser("Other Learner", UserRole.Student);
+    enroll(base.user.id);
+    enroll(other.id);
+    const question = ask(base.user.id, lesson.id);
+
+    reply(other.id, question);
+
+    expect(listNotifications(base.user.id)).toHaveLength(0);
+    expect(listNotifications(other.id)).toHaveLength(0);
+  });
+
+  it("never notifies a staff member replying to their own question", () => {
+    const lesson = addLesson();
+    const question = ask(admin.id, lesson.id);
+
+    reply(admin.id, question);
+
+    expect(listNotifications(admin.id)).toHaveLength(0);
+  });
+
+  it("links to the course page once the learner's Enrollment has ended", () => {
+    const lesson = addLesson();
+    const enrollment = enroll(base.user.id);
+    const question = ask(base.user.id, lesson.id);
+    reply(base.instructor.id, question);
+
+    testDb
+      .update(schema.enrollments)
+      .set({ endedAt: new Date().toISOString() })
+      .where(eq(schema.enrollments.id, enrollment.id))
+      .run();
+
+    expect(listNotifications(base.user.id).map(renderNotification)).toEqual([
+      {
+        text: "**Test Instructor** replied to your question on **First Steps**",
+        link: "/courses/test-course",
+      },
+    ]);
+  });
+
+  it("links to the lesson without the anchor once the reply is deleted", () => {
+    const lesson = addLesson();
+    enroll(base.user.id);
+    const question = ask(base.user.id, lesson.id);
+    const answer = reply(base.instructor.id, question);
+
+    testDb
+      .update(schema.comments)
+      .set({ deletedAt: new Date().toISOString() })
+      .where(eq(schema.comments.id, answer.id))
+      .run();
+
+    expect(listNotifications(base.user.id).map(renderNotification)).toEqual([
+      {
+        text: "**Test Instructor** replied to your question on **First Steps**",
+        link: `/courses/test-course/lessons/${lesson.id}`,
+      },
+    ]);
   });
 });

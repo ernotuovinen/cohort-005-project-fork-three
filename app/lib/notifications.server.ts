@@ -1,7 +1,10 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "~/db";
 import {
+  comments,
   courses,
+  lessons,
+  modules,
   notifications,
   purchases,
   refunds,
@@ -10,6 +13,7 @@ import {
   RefundStatus,
   UserRole,
 } from "~/db/schema";
+import { isCourseStaff, isUserEnrolled } from "~/lib/access.server";
 
 // Notifications (see GLOSSARY.md): the only module that touches the
 // notifications table. Write sites call `notify` right after writing the row
@@ -99,7 +103,106 @@ const kinds: Partial<Record<NotificationKind, KindRules>> = {
       };
     },
   },
+  [NotificationKind.NewQuestion]: {
+    // `notify` drops the Instructor when they asked it themselves.
+    recipients(questionId) {
+      const question = findCommentContext(questionId);
+      return question ? [question.instructorId] : [];
+    },
+    render({ referenceId }) {
+      const link = "/instructor/questions";
+      const question = findCommentContext(referenceId);
+      // Comments are soft-deleted and lessons kept; the fallback only keeps
+      // render total.
+      if (!question) return { text: "A question was asked", link };
+      return {
+        text: `**${question.authorName}** asked a question on **${question.lessonTitle}**`,
+        link,
+      };
+    },
+  },
+  [NotificationKind.StaffReply]: {
+    // Only a reply by staff carries authority; any other reply writes nothing.
+    // `notify` drops a staff member answering their own question.
+    recipients(replyId) {
+      const reply = findCommentContext(replyId);
+      if (!reply || reply.parentId === null) return [];
+      const author = { id: reply.authorId, role: reply.authorRole };
+      if (!isCourseStaff(author, reply)) return [];
+      const question = db
+        .select({ authorId: comments.userId })
+        .from(comments)
+        .where(eq(comments.id, reply.parentId))
+        .get();
+      return question ? [question.authorId] : [];
+    },
+    render({ referenceId, recipientUserId }) {
+      const reply = findCommentContext(referenceId);
+      // Comments are soft-deleted and lessons kept; the fallback only keeps
+      // render total.
+      if (!reply)
+        return { text: "Your question got a reply", link: "/courses" };
+      return {
+        text: `**${reply.authorName}** replied to your question on **${reply.lessonTitle}**`,
+        link: staffReplyLink(reply, recipientUserId),
+      };
+    },
+  },
 };
+
+/**
+ * A comment with what its notifications need: who wrote it, the lesson it is
+ * on and that lesson's course. Comments are soft-deleted, so the row stays.
+ */
+function findCommentContext(commentId: number) {
+  return db
+    .select({
+      id: comments.id,
+      parentId: comments.parentId,
+      deletedAt: comments.deletedAt,
+      authorId: users.id,
+      authorName: users.name,
+      authorRole: users.role,
+      lessonId: lessons.id,
+      lessonTitle: lessons.title,
+      courseId: courses.id,
+      courseSlug: courses.slug,
+      instructorId: courses.instructorId,
+    })
+    .from(comments)
+    .innerJoin(users, eq(comments.userId, users.id))
+    .innerJoin(lessons, eq(comments.lessonId, lessons.id))
+    .innerJoin(modules, eq(lessons.moduleId, modules.id))
+    .innerJoin(courses, eq(modules.courseId, courses.id))
+    .where(eq(comments.id, commentId))
+    .get();
+}
+
+/**
+ * Where a staff reply takes the learner who asked (ADR 0007): to the reply on
+ * the lesson page; to the lesson page without the anchor once the reply is
+ * deleted; to the course page when they can no longer open the lesson, as with
+ * an Ended Enrollment.
+ */
+function staffReplyLink(
+  reply: NonNullable<ReturnType<typeof findCommentContext>>,
+  recipientUserId: number
+): string {
+  const recipient = db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(eq(users.id, recipientUserId))
+    .get();
+  const canOpenLesson =
+    !!recipient &&
+    (isCourseStaff(recipient, reply) ||
+      isUserEnrolled(recipientUserId, reply.courseId));
+  if (!canOpenLesson) return `/courses/${reply.courseSlug}`;
+
+  const lessonLink = `/courses/${reply.courseSlug}/lessons/${reply.lessonId}`;
+  if (reply.deletedAt !== null) return lessonLink;
+  return `${lessonLink}#comment-${reply.id}`;
+}
 
 function rulesFor(kind: NotificationKind): KindRules {
   const rules = kinds[kind];

@@ -1871,8 +1871,11 @@ This course is still in draft while the cluster examples are rewritten against t
   // deleted question kept as a tombstone because it has a reply.
   // Only enrolled students comment.
 
+  // Kept so the Notifications section can derive question and reply rows.
+  const seededComments: (typeof schema.comments.$inferSelect)[] = [];
   function comment(values: typeof schema.comments.$inferInsert) {
     const [row] = db.insert(schema.comments).values(values).returning().all();
+    seededComments.push(row);
     return row;
   }
 
@@ -2829,8 +2832,10 @@ This course is still in draft while the cluster examples are rewritten against t
   //
   // One per Refund Request above, to every Admin, as the refund request
   // action writes it. The decided ones have been opened; Liam's Open one has
-  // not, so Alex's bell shows a badge. The other kinds are seeded by the
-  // slices that add their rules.
+  // not, so Alex's bell shows a badge.
+  //
+  // One per seeded question and staff reply, as createComment writes them.
+  // Seat claimed is seeded by the slice that adds its rules.
 
   db.insert(schema.notifications)
     .values([
@@ -2885,6 +2890,59 @@ This course is still in draft while the cluster examples are rewritten against t
       )
     )
     .run();
+
+  // New question: to the course's Instructor, never for their own question.
+  // Staff reply: to the question's author, only when an Admin or the course's
+  // Instructor replied, never to themselves. Same rules as the kinds registry
+  // in app/lib/notifications.server.ts. Sarah has opened the new-question rows
+  // she has answered and not the ones still waiting, so her bell shows a
+  // badge. Learners have opened staff replies older than two weeks.
+  const instructorOfLesson = new Map<number, number>([
+    ...course1LessonIds.map((id) => [id, instructor1.id] as const),
+    ...course2LessonIds.map((id) => [id, instructor2.id] as const),
+  ]);
+  const roleOf = new Map(
+    db
+      .select({ id: schema.users.id, role: schema.users.role })
+      .from(schema.users)
+      .all()
+      .map((user) => [user.id, user.role])
+  );
+  const isStaffOnLesson = (userId: number, lessonId: number) =>
+    roleOf.get(userId) === UserRole.Admin ||
+    instructorOfLesson.get(lessonId) === userId;
+  const staffReplies = seededComments.filter(
+    (c) => c.parentId !== null && isStaffOnLesson(c.userId, c.lessonId)
+  );
+  const commentNotifications: (typeof schema.notifications.$inferInsert)[] =
+    [];
+  for (const question of seededComments.filter((c) => c.parentId === null)) {
+    const instructorId = instructorOfLesson.get(question.lessonId);
+    if (instructorId === undefined || instructorId === question.userId)
+      continue;
+    const answer = staffReplies.find((r) => r.parentId === question.id);
+    commentNotifications.push({
+      recipientUserId: instructorId,
+      kind: NotificationKind.NewQuestion,
+      referenceId: question.id,
+      actorUserId: question.userId,
+      createdAt: question.createdAt,
+      readAt: answer ? answer.createdAt : null,
+    });
+  }
+  for (const reply of staffReplies) {
+    const question = seededComments.find((c) => c.id === reply.parentId);
+    if (!question || question.userId === reply.userId) continue;
+    commentNotifications.push({
+      recipientUserId: question.userId,
+      kind: NotificationKind.StaffReply,
+      referenceId: reply.id,
+      actorUserId: reply.userId,
+      createdAt: reply.createdAt,
+      readAt: reply.createdAt < daysAgo(14) ? reply.createdAt : null,
+    });
+  }
+  db.insert(schema.notifications).values(commentNotifications).run();
 
   console.log(`Created ${countRows(schema.notifications)} notifications.`);
 
