@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Prototype 18: notification surface</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../_shared/tokens.css" />
+<link rel="stylesheet" href="../_shared/shell.css" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="../_shared/tailwind.cdn-config.js"></script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+  /* approximations: popovers are <details>; the real app uses Radix */
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  .row-unread { background: color-mix(in oklch, var(--accent) 60%, transparent); }
+  body:not([data-page]) .only-page { display: none; }
+  body[data-page] .only-dash { display: none; }
+</style>
+</head>
+<body>
+
+<div id="proto-intro"><details>
+<summary>Prototype 18: where does the notification surface live? (click to expand)</summary>
+<p class="mt-2"><b>Question:</b> where the bell goes, what the dropdown shows, and whether a <code>/notifications</code> page is needed in the first version.</p>
+<ul class="mt-1 list-disc pl-5">
+<li><b>A</b> Bell in the sidebar header, popover with the 5 most recent, "See all" opens a page. (Dropdown + page.)</li>
+<li><b>B</b> "Notifications" as a nav item with a count pill, no dropdown. The page is the whole feature. (Page only.)</li>
+<li><b>C</b> Top bar over the content with a bell; the dropdown scrolls and carries everything. (Dropdown only.)</li>
+</ul>
+<p class="mt-1"><b>Approximations:</b> popovers are <code>&lt;details&gt;</code> elements, not Radix; sample names and courses come from <code>scripts/seed.ts</code>; relative times are literal text. Class strings are copied from <code>app/components/sidebar.tsx</code>, <code>card.tsx</code> and <code>dashboard.tsx</code>.</p>
+</details></div>
+
+<div id="proto-state">
+  <label>role <select data-state="role">
+    <option value="learner">learner (Emma)</option><option value="instructor">instructor (Sarah)</option>
+    <option value="admin">admin (Alex)</option><option value="teamadmin">team admin (Bossy)</option></select></label>
+  <label>unread <select data-state="unread"><option value="3">some</option><option value="0">none</option><option value="many">99+</option></select></label>
+  <label><input type="checkbox" data-state="page" /> A: show the page</label>
+  <label><input type="checkbox" data-state="dark" /> dark</label>
+</div>
+
+<!-- ───────────── A: bell in sidebar header, popover + page ───────────── -->
+<section data-variant="a" data-name="Sidebar bell + popover + page">
+<div class="flex h-screen">
+  <aside class="flex h-screen w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+    <div class="relative flex h-14 items-center justify-between border-b border-sidebar-border px-4">
+      <a href="#" class="text-lg font-bold tracking-tight">Cadence</a>
+      <details class="group">
+        <summary class="relative block rounded-md p-1 text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground cursor-pointer" title="Notifications">
+          <i data-lucide="bell" class="size-4"></i>
+          <span data-badge class="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"></span>
+        </summary>
+        <div class="absolute left-full top-2 z-40 ml-2 w-96 rounded-xl border bg-popover text-popover-foreground shadow-md">
+          <div class="flex items-center justify-between border-b px-4 py-3">
+            <div class="text-sm font-semibold">Notifications</div>
+            <button class="text-xs font-medium text-muted-foreground hover:text-foreground">Mark all as read</button>
+          </div>
+          <div data-list data-limit="5" class="divide-y"></div>
+          <div data-empty class="hidden px-4 py-8 text-center text-sm text-muted-foreground">You're all caught up.</div>
+          <a href="#" class="block border-t px-4 py-2.5 text-center text-sm font-medium hover:bg-accent">See all notifications</a>
+        </div>
+      </details>
+    </div>
+    <nav data-nav class="flex-1 space-y-1 p-3"></nav>
+    <div data-footer></div>
+  </aside>
+  <main class="flex-1 overflow-y-auto">
+    <div class="only-dash" data-dashboard></div>
+    <div class="only-page" data-fullpage></div>
+  </main>
+</div>
+</section>
+
+<!-- ───────────── B: nav item with count pill, page only ───────────── -->
+<section data-variant="b" data-name="Nav item + count pill, page only">
+<div class="flex h-screen">
+  <aside class="flex h-screen w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+    <div class="flex h-14 items-center border-b border-sidebar-border px-4">
+      <a href="#" class="text-lg font-bold tracking-tight">Cadence</a>
+    </div>
+    <nav data-nav data-extra-nav="notifications" class="flex-1 space-y-1 p-3"></nav>
+    <div data-footer></div>
+  </aside>
+  <main class="flex-1 overflow-y-auto">
+    <div data-fullpage></div>
+  </main>
+</div>
+</section>
+
+<!-- ───────────── C: top bar bell, dropdown carries everything ───────────── -->
+<section data-variant="c" data-name="Top bar bell, dropdown only">
+<div class="flex h-screen">
+  <aside class="flex h-screen w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+    <div class="flex h-14 items-center border-b border-sidebar-border px-4">
+      <a href="#" class="text-lg font-bold tracking-tight">Cadence</a>
+    </div>
+    <nav data-nav class="flex-1 space-y-1 p-3"></nav>
+    <div data-footer></div>
+  </aside>
+  <main class="flex min-w-0 flex-1 flex-col">
+    <div class="relative flex h-14 shrink-0 items-center justify-end border-b bg-background px-6">
+      <details>
+        <summary class="relative block cursor-pointer rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground" title="Notifications">
+          <i data-lucide="bell" class="size-5"></i>
+          <span data-badge class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"></span>
+        </summary>
+        <div class="absolute right-6 top-12 z-40 w-[26rem] rounded-xl border bg-popover text-popover-foreground shadow-md">
+          <div class="flex items-center justify-between border-b px-4 py-3">
+            <div class="text-sm font-semibold">Notifications</div>
+            <button class="text-xs font-medium text-muted-foreground hover:text-foreground">Mark all as read</button>
+          </div>
+          <div data-list class="max-h-[70vh] divide-y overflow-y-auto"></div>
+          <div data-empty class="hidden px-4 py-8 text-center text-sm text-muted-foreground">You're all caught up.</div>
+        </div>
+      </details>
+    </div>
+    <div class="flex-1 overflow-y-auto" data-dashboard></div>
+  </main>
+</div>
+</section>
+
+<script>
+// ── sample data, names and courses from scripts/seed.ts ──
+const NAV = {
+  learner:    [["book-open","Browse Courses"],["layout-dashboard","Dashboard",1]],
+  instructor: [["book-open","Browse Courses"],["layout-dashboard","Dashboard",1],["graduation-cap","My Courses"],["chart-column","Analytics"],["message-square","Questions"]],
+  admin:      [["book-open","Browse Courses"],["layout-dashboard","Dashboard",1],["users","Manage Users"],["shield","Manage Courses"],["tag","Categories"],["receipt-text","Refund Requests"]],
+  teamadmin:  [["book-open","Browse Courses"],["layout-dashboard","Dashboard",1],["users-round","Team"]],
+};
+const USER = { learner:["Emma Wilson","student"], instructor:["Sarah Chen","instructor"], admin:["Alex Rivera","admin"], teamadmin:["Bossy McBossface","student"] };
+const NOTES = {
+  learner: [
+    ["receipt-text","<b>Alex Rivera</b> approved your refund request for <b>Introduction to TypeScript</b>","Introduction to TypeScript","2h ago"],
+    ["message-square","<b>Sarah Chen</b> replied to your question on <b>Your First TypeScript Program</b>","Introduction to TypeScript","5h ago"],
+    ["receipt-text","<b>Alex Rivera</b> declined your refund request for <b>Type System Fundamentals</b>","Type System Fundamentals","Yesterday"],
+    ["message-square","<b>Sarah Chen</b> replied to your question on <b>Installing and Configuring TypeScript</b>","Introduction to TypeScript","3 days ago"],
+    ["message-square","<b>Marcus Johnson</b> replied to your question on <b>What is TypeScript?</b>","Introduction to TypeScript","Last week"],
+    ["receipt-text","<b>Alex Rivera</b> approved your refund request for <b>Getting Started with TypeScript</b>","Getting Started with TypeScript","2 weeks ago"],
+    ["message-square","<b>Sarah Chen</b> replied to your question on <b>What is TypeScript?</b>","Introduction to TypeScript","3 weeks ago"],
+  ],
+  instructor: [
+    ["message-square","<b>Emma Wilson</b> asked a question on <b>Installing and Configuring TypeScript</b>","Introduction to TypeScript","10m ago"],
+    ["message-square","<b>James Park</b> asked a question on <b>Your First TypeScript Program</b>","Introduction to TypeScript","1h ago"],
+    ["message-square","<b>Olivia Martinez</b> asked a question on <b>What is TypeScript?</b>","Introduction to TypeScript","Yesterday"],
+    ["message-square","<b>Liam Thompson</b> asked a question on <b>Type System Fundamentals</b>","Type System Fundamentals","2 days ago"],
+    ["message-square","<b>Sophia Davis</b> asked a question on <b>What is TypeScript?</b>","Introduction to TypeScript","Last week"],
+    ["message-square","<b>Emma Wilson</b> asked a question on <b>What is TypeScript?</b>","Introduction to TypeScript","2 weeks ago"],
+  ],
+  admin: [
+    ["receipt-text","<b>James Park</b> requested a refund on <b>Introduction to TypeScript</b>","Introduction to TypeScript","25m ago"],
+    ["receipt-text","<b>Olivia Martinez</b> requested a refund on <b>Type System Fundamentals</b>","Type System Fundamentals","3h ago"],
+    ["receipt-text","<b>Liam Thompson</b> requested a refund on <b>Introduction to TypeScript</b>","Introduction to TypeScript","Yesterday"],
+    ["receipt-text","<b>Sophia Davis</b> requested a refund on <b>Getting Started with TypeScript</b>","Getting Started with TypeScript","4 days ago"],
+    ["receipt-text","<b>Emma Wilson</b> requested a refund on <b>Introduction to TypeScript</b>","Introduction to TypeScript","Last week"],
+    ["receipt-text","<b>James Park</b> requested a refund on <b>Type System Fundamentals</b>","Type System Fundamentals","2 weeks ago"],
+  ],
+  teamadmin: [
+    ["user-round-check","<b>Liam Thompson</b> claimed a seat on <b>Introduction to TypeScript</b>","Introduction to TypeScript","1h ago"],
+    ["user-round-check","<b>Sophia Davis</b> claimed a seat on <b>Introduction to TypeScript</b>","Introduction to TypeScript","Yesterday"],
+    ["user-round-check","<b>James Park</b> claimed a seat on <b>Introduction to TypeScript</b>","Introduction to TypeScript","3 days ago"],
+  ],
+};
+const navCls = (active) => "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors " + (active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground");
+
+function row(n, unread) {
+  return `<a href="#" class="flex gap-3 px-4 py-3 hover:bg-accent ${unread ? "row-unread" : ""}">
+    <span class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><i data-lucide="${n[0]}" class="size-4"></i></span>
+    <span class="min-w-0 flex-1">
+      <span class="block text-sm leading-snug ${unread ? "" : "text-muted-foreground"}">${n[1]}</span>
+      <span class="mt-1 block text-xs text-muted-foreground">${n[3]}</span>
+    </span>
+    ${unread ? '<span class="mt-2 size-2 shrink-0 rounded-full bg-primary" title="Unread"></span>' : ""}
+  </a>`;
+}
+function pageHtml(notes, unreadN) {
+  const unread = notes.slice(0, unreadN), earlier = notes.slice(unreadN);
+  const group = (title, list) => list.length ? `<div class="mb-4 text-sm font-semibold text-muted-foreground">${title}</div>
+    <div class="mb-8 rounded-xl border bg-card text-card-foreground shadow-sm divide-y overflow-hidden">${list.map((n,i)=>row(n, title==="Unread")).join("")}</div>` : "";
+  return `<div class="mx-auto max-w-3xl p-6 lg:p-8">
+    <div class="mb-8 flex items-start justify-between gap-4">
+      <div><h1 class="mb-2 text-2xl font-bold">Notifications</h1><p class="text-muted-foreground">${unreadN ? unreadN + " unread" : "You're all caught up."}</p></div>
+      <button class="inline-flex h-10 items-center justify-center rounded-md border bg-background px-4 py-2 text-sm font-medium hover:bg-accent ${unreadN ? "" : "opacity-50"}">Mark all as read</button>
+    </div>
+    ${group("Unread", unread)}${group("Earlier", earlier)}
+    ${notes.length === 0 ? '<div class="rounded-xl border p-12 text-center text-sm text-muted-foreground">Nothing here yet.</div>' : ""}
+  </div>`;
+}
+function dashHtml(name) {
+  const card = (t, p) => `<div class="bg-card text-card-foreground flex flex-col gap-6 rounded-xl border py-6 shadow-sm">
+    <div class="px-6"><div class="aspect-video rounded-lg bg-muted"></div><div class="mt-4 font-semibold">${t}</div><div class="text-sm text-muted-foreground">Sarah Chen</div></div>
+    <div class="px-6"><div class="mb-2 flex items-center justify-between text-sm"><span class="text-muted-foreground">Progress</span><span>${p}%</span></div>
+    <div class="h-2 w-full rounded-full bg-muted"><div class="h-2 rounded-full bg-primary" style="width:${p}%"></div></div>
+    <button class="mt-4 inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">Continue</button></div></div>`;
+  return `<div class="mx-auto max-w-7xl p-6 lg:p-8"><div class="mb-8"><h1 class="mb-2 text-2xl font-bold">Welcome back, ${name.split(" ")[0]}</h1><p class="text-muted-foreground">Pick up where you left off.</p></div>
+  <div class="mb-4 font-semibold">In progress</div><div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">${card("Introduction to TypeScript",42)}${card("Type System Fundamentals",8)}${card("Getting Started with TypeScript",67)}</div></div>`;
+}
+
+function render() {
+  const b = document.body.dataset, role = b.role || "learner";
+  const notes = NOTES[role], [name, roleLabel] = USER[role];
+  const unreadN = b.unread === "many" ? notes.length : b.unread === "0" ? 0 : Math.min(3, notes.length);
+  const badge = b.unread === "many" ? "99+" : unreadN;
+
+  document.querySelectorAll("[data-nav]").forEach((nav) => {
+    let html = NAV[role].map(([ic, label, active]) => `<a href="#" class="${navCls(active && !(nav.dataset.extraNav))}"><i data-lucide="${ic}" class="size-4"></i>${label}</a>`).join("");
+    if (nav.dataset.extraNav) html += `<a href="#" class="${navCls(true)}"><i data-lucide="bell" class="size-4"></i>Notifications
+      ${unreadN ? `<span class="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold leading-none text-primary-foreground">${badge}</span>` : ""}</a>`;
+    nav.innerHTML = html;
+  });
+  document.querySelectorAll("[data-footer]").forEach((f) => f.innerHTML = `<div class="border-t border-sidebar-border p-3 space-y-1">
+    <button class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"><i data-lucide="moon" class="size-4"></i>Dark Mode</button>
+    <div class="flex items-center gap-3 rounded-md px-3 py-2"><span class="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-semibold">${name.split(" ").map(s=>s[0]).join("")}</span>
+    <div class="flex-1 min-w-0"><div class="truncate text-sm font-medium">${name}</div><div class="truncate text-xs capitalize text-sidebar-foreground/50">${roleLabel}</div></div>
+    <span class="rounded-md p-1 text-sidebar-foreground/50"><i data-lucide="settings" class="size-4"></i></span><span class="rounded-md p-1 text-sidebar-foreground/50"><i data-lucide="log-out" class="size-4"></i></span></div></div>`);
+  document.querySelectorAll("[data-badge]").forEach((el) => { el.textContent = badge; el.classList.toggle("hidden", !unreadN); });
+  document.querySelectorAll("[data-list]").forEach((el) => {
+    const lim = +el.dataset.limit || notes.length;
+    el.innerHTML = notes.slice(0, lim).map((n, i) => row(n, i < unreadN)).join("");
+    el.parentElement.querySelector("[data-empty]").classList.toggle("hidden", notes.length > 0);
+  });
+  document.querySelectorAll("[data-fullpage]").forEach((el) => el.innerHTML = pageHtml(notes, unreadN));
+  document.querySelectorAll("[data-dashboard]").forEach((el) => el.innerHTML = dashHtml(name));
+  lucide.createIcons();
+}
+document.addEventListener("proto:state", render);
+</script>
+<script src="../_shared/prototype.js"></script>
+<script>render();</script>
+</body>
+</html>
