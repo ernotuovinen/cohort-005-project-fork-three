@@ -53,6 +53,17 @@ function findPurchase(userId: number, courseId: number) {
     .get();
 }
 
+/**
+ * Staff for a course: an Admin, or the course's own Instructor. The people who
+ * speak for the course, whose replies count as answers.
+ */
+export function isCourseStaff(
+  user: { id: number; role: UserRole },
+  course: { instructorId: number } | undefined
+) {
+  return user.role === UserRole.Admin || course?.instructorId === user.id;
+}
+
 // ─── Access Resolution ───
 // One place that answers "who is this, and what may they do with this course?".
 //
@@ -107,7 +118,7 @@ export async function getAccess(
   const course = getCourseById(courseId);
   const isAdmin = user.role === UserRole.Admin;
   const isOwningInstructor = course?.instructorId === userId;
-  const isStaff = isAdmin || isOwningInstructor;
+  const isStaff = isCourseStaff(user, course);
   const enrolled = isUserEnrolled(userId, courseId);
 
   // PPP only restricts students who bought at a discount — staff are exempt.
@@ -180,7 +191,7 @@ export async function requireContentAccess(
 export async function requireStaff(
   request: Request,
   courseId: number
-): Promise<Access> {
+): Promise<Access & { userId: number }> {
   const access = await getAccess(request, courseId);
 
   if (!access.userId) {
@@ -191,7 +202,7 @@ export async function requireStaff(
     throw data("Only this course's instructor can do that.", { status: 403 });
   }
 
-  return access;
+  return { ...access, userId: access.userId };
 }
 
 /**

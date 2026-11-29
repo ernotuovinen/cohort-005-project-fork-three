@@ -13,6 +13,7 @@ import {
   LessonProgressStatus,
   QuestionType,
   TeamMemberRole,
+  NotificationKind,
 } from "../app/db/schema";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -65,6 +66,7 @@ async function seed() {
 
   // Drop and recreate tables for a clean seed
   sqlite.exec(`
+    DROP TABLE IF EXISTS notifications;
     DROP TABLE IF EXISTS comments;
     DROP TABLE IF EXISTS course_ratings;
     DROP TABLE IF EXISTS video_watch_events;
@@ -1869,8 +1871,11 @@ This course is still in draft while the cluster examples are rewritten against t
   // deleted question kept as a tombstone because it has a reply.
   // Only enrolled students comment.
 
+  // Kept so the Notifications section can derive question and reply rows.
+  const seededComments: (typeof schema.comments.$inferSelect)[] = [];
   function comment(values: typeof schema.comments.$inferInsert) {
     const [row] = db.insert(schema.comments).values(values).returning().all();
+    seededComments.push(row);
     return row;
   }
 
@@ -2282,7 +2287,8 @@ This course is still in draft while the cluster examples are rewritten against t
   // Sophia asked for a refund three days ago and the Admin declined it. A
   // Declined Refund Request leaves her Enrollment alone, so she still has
   // access and may raise a new Refund Request.
-  db.insert(schema.refunds)
+  const [sophiaRefundRequest] = db
+    .insert(schema.refunds)
     .values({
       purchaseId: sophiaPurchase.id,
       status: RefundStatus.Declined,
@@ -2293,7 +2299,8 @@ This course is still in draft while the cluster examples are rewritten against t
       declineReason:
         "The course page lists the topics, and React is not one of them. Lesson 5 links to a free React guide.",
     })
-    .run();
+    .returning()
+    .all();
 
   console.log(`Created ${countRows(schema.purchases)} individual purchases.`);
 
@@ -2745,7 +2752,9 @@ This course is still in draft while the cluster examples are rewritten against t
   // ─── Liam's Purchase ───
   // One learner part-way through a recent purchase, with an Open Refund
   // Request waiting on an Admin's Decision. The dates count back from today,
-  // so the request always falls inside the fourteen-day refund window.
+  // so the request always falls inside the fourteen-day refund window. An
+  // earlier request on the same purchase was declined, which is what lets him
+  // ask again.
 
   const liam = studentByEmail("liam@example.com");
   const [liamPurchase] = db
@@ -2759,14 +2768,30 @@ This course is still in draft while the cluster examples are rewritten against t
     })
     .returning()
     .all();
-  db.insert(schema.refunds)
+  const [liamDeclinedRefundRequest] = db
+    .insert(schema.refunds)
+    .values({
+      purchaseId: liamPurchase.id,
+      status: RefundStatus.Declined,
+      reason: "Not sure this course is for me.",
+      requestedAt: daysAgo(6),
+      decidedAt: daysAgo(5),
+      decidedByUserId: admin.id,
+      declineReason:
+        "We need to know what is not working for you before we can refund. Tell us in a new request and we will look again.",
+    })
+    .returning()
+    .all();
+  const [liamOpenRefundRequest] = db
+    .insert(schema.refunds)
     .values({
       purchaseId: liamPurchase.id,
       status: RefundStatus.Open,
       reason: "The pace is too fast for me. I need a more basic course first.",
       requestedAt: daysAgo(1),
     })
-    .run();
+    .returning()
+    .all();
   db.insert(schema.enrollments)
     .values({
       userId: liam.id,
@@ -2799,6 +2824,185 @@ This course is still in draft while the cluster examples are rewritten against t
       updatedAt: daysAgo(6),
     })
     .run();
+
+  // ─── Notifications ───
+  // One per Decision above, to the learner who asked, as applyRefundDecision
+  // writes it. Sophia has opened hers; Liam has not, so his bell shows a
+  // badge.
+  //
+  // One per Refund Request above, to every Admin, as the refund request
+  // action writes it. The decided ones have been opened; Liam's Open one has
+  // not, so Alex's bell shows a badge.
+  //
+  // One per seeded question and staff reply, as createComment writes them.
+  //
+  // One per claimed Team Seat, to every Team Admin of its team, as the redeem
+  // flow writes it.
+
+  db.insert(schema.notifications)
+    .values([
+      {
+        recipientUserId: students[4].id, // Sophia
+        kind: NotificationKind.RefundDecided,
+        referenceId: sophiaRefundRequest.id,
+        actorUserId: admin.id,
+        createdAt: daysAgo(2),
+        readAt: hoursAgo(40),
+      },
+      {
+        recipientUserId: liam.id,
+        kind: NotificationKind.RefundDecided,
+        referenceId: liamDeclinedRefundRequest.id,
+        actorUserId: admin.id,
+        createdAt: daysAgo(5),
+        readAt: null,
+      },
+    ])
+    .run();
+
+  const admins = db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(eq(schema.users.role, UserRole.Admin))
+    .all();
+  const raisedRefundRequests = [
+    {
+      request: sophiaRefundRequest,
+      learnerId: students[4].id,
+      readAt: hoursAgo(70),
+    },
+    {
+      request: liamDeclinedRefundRequest,
+      learnerId: liam.id,
+      readAt: hoursAgo(140),
+    },
+    { request: liamOpenRefundRequest, learnerId: liam.id, readAt: null },
+  ];
+  db.insert(schema.notifications)
+    .values(
+      admins.flatMap((recipient) =>
+        raisedRefundRequests.map(({ request, learnerId, readAt }) => ({
+          recipientUserId: recipient.id,
+          kind: NotificationKind.RefundRequested,
+          referenceId: request.id,
+          actorUserId: learnerId,
+          createdAt: request.requestedAt,
+          readAt,
+        }))
+      )
+    )
+    .run();
+
+  // New question: to the course's Instructor, never for their own question.
+  // Staff reply: to the question's author, only when an Admin or the course's
+  // Instructor replied, never to themselves. Same rules as the kinds registry
+  // in app/lib/notifications.server.ts. Sarah has opened the new-question rows
+  // she has answered and not the ones still waiting, so her bell shows a
+  // badge. Learners have opened staff replies older than two weeks.
+  const instructorOfLesson = new Map<number, number>([
+    ...course1LessonIds.map((id) => [id, instructor1.id] as const),
+    ...course2LessonIds.map((id) => [id, instructor2.id] as const),
+  ]);
+  const roleOf = new Map(
+    db
+      .select({ id: schema.users.id, role: schema.users.role })
+      .from(schema.users)
+      .all()
+      .map((user) => [user.id, user.role])
+  );
+  const isStaffOnLesson = (userId: number, lessonId: number) =>
+    roleOf.get(userId) === UserRole.Admin ||
+    instructorOfLesson.get(lessonId) === userId;
+  const staffReplies = seededComments.filter(
+    (c) => c.parentId !== null && isStaffOnLesson(c.userId, c.lessonId)
+  );
+  const commentNotifications: (typeof schema.notifications.$inferInsert)[] =
+    [];
+  for (const question of seededComments.filter((c) => c.parentId === null)) {
+    const instructorId = instructorOfLesson.get(question.lessonId);
+    if (instructorId === undefined || instructorId === question.userId)
+      continue;
+    const answer = staffReplies.find((r) => r.parentId === question.id);
+    commentNotifications.push({
+      recipientUserId: instructorId,
+      kind: NotificationKind.NewQuestion,
+      referenceId: question.id,
+      actorUserId: question.userId,
+      createdAt: question.createdAt,
+      readAt: answer ? answer.createdAt : null,
+    });
+  }
+  for (const reply of staffReplies) {
+    const question = seededComments.find((c) => c.id === reply.parentId);
+    if (!question || question.userId === reply.userId) continue;
+    commentNotifications.push({
+      recipientUserId: question.userId,
+      kind: NotificationKind.StaffReply,
+      referenceId: reply.id,
+      actorUserId: reply.userId,
+      createdAt: reply.createdAt,
+      readAt: reply.createdAt < daysAgo(14) ? reply.createdAt : null,
+    });
+  }
+  db.insert(schema.notifications).values(commentNotifications).run();
+
+  // Seat claimed: to every Team Admin of the seat's team, never to the learner
+  // who claimed it. Same rules as the kinds registry. Each team's latest claim
+  // is still unread and the earlier ones opened, so Bossy McBossface (Liam
+  // after Olivia) and the generated Team Admins show a badge.
+  const claimedSeats = db
+    .select({
+      id: schema.coupons.id,
+      teamId: schema.coupons.teamId,
+      learnerId: schema.coupons.redeemedByUserId,
+      redeemedAt: schema.coupons.redeemedAt,
+    })
+    .from(schema.coupons)
+    .where(isNotNull(schema.coupons.redeemedByUserId))
+    .all()
+    // isNotNull does not narrow the row type, so narrow here too.
+    .flatMap(({ learnerId, redeemedAt, ...seat }) =>
+      learnerId !== null && redeemedAt !== null
+        ? [{ ...seat, learnerId, redeemedAt }]
+        : []
+    );
+  const teamAdmins = db
+    .select({
+      teamId: schema.teamMembers.teamId,
+      userId: schema.teamMembers.userId,
+    })
+    .from(schema.teamMembers)
+    .where(eq(schema.teamMembers.role, TeamMemberRole.Admin))
+    .all();
+  const latestClaimOfTeam = new Map<number, string>();
+  for (const seat of claimedSeats) {
+    const latest = latestClaimOfTeam.get(seat.teamId);
+    if (!latest || seat.redeemedAt > latest)
+      latestClaimOfTeam.set(seat.teamId, seat.redeemedAt);
+  }
+  const seatNotifications = claimedSeats.flatMap((seat) =>
+    teamAdmins
+      .filter(
+        (teamAdmin) =>
+          teamAdmin.teamId === seat.teamId &&
+          teamAdmin.userId !== seat.learnerId
+      )
+      .map((teamAdmin) => ({
+        recipientUserId: teamAdmin.userId,
+        kind: NotificationKind.SeatClaimed,
+        referenceId: seat.id,
+        actorUserId: seat.learnerId,
+        createdAt: seat.redeemedAt,
+        readAt:
+          seat.redeemedAt === latestClaimOfTeam.get(seat.teamId)
+            ? null
+            : seat.redeemedAt,
+      }))
+  );
+  if (seatNotifications.length > 0)
+    db.insert(schema.notifications).values(seatNotifications).run();
+
+  console.log(`Created ${countRows(schema.notifications)} notifications.`);
 
   // ─── Flush watch events ───
   // Batched: the heartbeat makes these by far the largest table, and one
@@ -2856,6 +3060,9 @@ This course is still in draft while the cluster examples are rewritten against t
   );
   console.log(
     `  Teams: ${countRows(schema.teams)}, coupons: ${countRows(schema.coupons)} (${countRows(schema.coupons, isNotNull(schema.coupons.redeemedByUserId))} redeemed)`
+  );
+  console.log(
+    `  Notifications: ${countRows(schema.notifications)} (${countRows(schema.notifications, isNull(schema.notifications.readAt))} unread)`
   );
 }
 

@@ -13,11 +13,13 @@ import {
   users,
   videoWatchEvents,
   LessonProgressStatus,
+  NotificationKind,
   RefundStatus,
 } from "~/db/schema";
 import { getDiscountForCountry } from "~/lib/ppp";
 import { enrolledIn } from "~/lib/access.server";
 import { formatPrice } from "~/lib/utils";
+import { notify } from "~/lib/notifications.server";
 
 // The rules for a Refund Request (see GLOSSARY.md). Both the course page, which
 // decides whether to offer a refund, and the refund action, which accepts the
@@ -224,7 +226,7 @@ export function decideRefundRequest(
  * Records an Admin's Decision on a Refund Request. Loads the request, applies
  * `decideRefundRequest`, and writes the result only while the request is
  * still Open, so two Admins deciding at once cannot both win. Then logs the
- * email to the learner.
+ * email to the learner and notifies them.
  */
 export function applyRefundDecision(
   refundRequestId: number,
@@ -281,6 +283,11 @@ export function applyRefundDecision(
           declineReason: result.fields.declineReason ?? "",
         });
   console.log(`[email] to=${email.to} subject=${email.subject}\n${email.body}`);
+  notify(
+    NotificationKind.RefundDecided,
+    refundRequestId,
+    decision.decidedByUserId
+  );
 
   return result;
 }

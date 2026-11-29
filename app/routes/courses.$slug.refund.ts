@@ -3,7 +3,13 @@ import { z } from "zod";
 import type { Route } from "./+types/courses.$slug.refund";
 import { getCurrentUserId } from "~/lib/session";
 import { db } from "~/db";
-import { courses, refunds, users, RefundStatus } from "~/db/schema";
+import {
+  courses,
+  refunds,
+  users,
+  NotificationKind,
+  RefundStatus,
+} from "~/db/schema";
 import { eq } from "drizzle-orm";
 import { parseFormData, parseParams } from "~/lib/validation";
 import { formatPrice } from "~/lib/utils";
@@ -12,6 +18,7 @@ import {
   REFUND_WINDOW_DAYS,
   type RefundIneligibilityReason,
 } from "~/lib/refunds.server";
+import { notify } from "~/lib/notifications.server";
 
 const refundParamsSchema = z.object({
   slug: z.string().min(1),
@@ -131,7 +138,7 @@ export async function action({ params, request }: Route.ActionArgs) {
     return data({ errors: parsed.errors }, { status: 400 });
   }
 
-  db
+  const refundRequest = db
     .insert(refunds)
     .values({
       purchaseId: eligibility.purchaseId,
@@ -140,6 +147,8 @@ export async function action({ params, request }: Route.ActionArgs) {
     })
     .returning()
     .get();
+
+  notify(NotificationKind.RefundRequested, refundRequest.id, currentUserId);
 
   const email = buildRefundRequestEmail({
     learnerName: learner.name,

@@ -42,6 +42,17 @@ export enum TeamMemberRole {
   Member = "member",
 }
 
+// What a Notification is about. Each kind names what its reference id points
+// at: a Refund Request for the refund kinds, a comment for the question kinds,
+// a Team Seat for seat claimed.
+export enum NotificationKind {
+  RefundDecided = "refund_decided",
+  RefundRequested = "refund_requested",
+  StaffReply = "staff_reply",
+  NewQuestion = "new_question",
+  SeatClaimed = "seat_claimed",
+}
+
 // ─── Tables ───
 
 export const users = sqliteTable("users", {
@@ -373,3 +384,33 @@ export const videoWatchEvents = sqliteTable("video_watch_events", {
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
 });
+
+// A Notification to one user about something another user did (see
+// GLOSSARY.md). Rows hold ids only; text and link are rendered when read, so
+// the copy can change without a migration. Owned by notifications.server.ts.
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    recipientUserId: integer("recipient_user_id")
+      .notNull()
+      .references(() => users.id),
+    kind: text("kind").notNull().$type<NotificationKind>(),
+    // A Refund Request id, comment id or Team Seat id, depending on the kind.
+    referenceId: integer("reference_id").notNull(),
+    actorUserId: integer("actor_user_id")
+      .notNull()
+      .references(() => users.id),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+    // Null while the notification is an Unread Notification.
+    readAt: text("read_at"),
+  },
+  (table) => [
+    index("notifications_recipient_read_idx").on(
+      table.recipientUserId,
+      table.readAt
+    ),
+  ]
+);
