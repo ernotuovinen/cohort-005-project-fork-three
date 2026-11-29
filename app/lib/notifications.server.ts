@@ -2,15 +2,18 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "~/db";
 import {
   comments,
+  coupons,
   courses,
   lessons,
   modules,
   notifications,
   purchases,
   refunds,
+  teamMembers,
   users,
   NotificationKind,
   RefundStatus,
+  TeamMemberRole,
   UserRole,
 } from "~/db/schema";
 import { isCourseStaff, isUserEnrolled } from "~/lib/access.server";
@@ -22,8 +25,8 @@ import { isCourseStaff, isUserEnrolled } from "~/lib/access.server";
 //
 // Everything that differs between kinds lives in `kinds`: who receives a kind
 // and how a row of it renders. Adding a kind is adding its entry there, next to
-// the others. A kind without an entry is refused loudly by `rulesFor`, so a
-// write site cannot ship ahead of its rules.
+// the others. The registry is a full `Record`, so the compiler refuses a kind
+// without an entry.
 
 export type Notification = typeof notifications.$inferSelect;
 
@@ -41,7 +44,7 @@ type KindRules = {
   render(notification: Notification): RenderedNotification;
 };
 
-const kinds: Partial<Record<NotificationKind, KindRules>> = {
+const kinds: Record<NotificationKind, KindRules> = {
   [NotificationKind.RefundDecided]: {
     recipients(refundRequestId) {
       const request = db
@@ -148,6 +151,43 @@ const kinds: Partial<Record<NotificationKind, KindRules>> = {
       };
     },
   },
+  [NotificationKind.SeatClaimed]: {
+    // Every Team Admin of the team that owns the Team Seat. `notify` drops a
+    // Team Admin who claims a seat on their own Team Licence.
+    recipients(couponId) {
+      return db
+        .select({ id: teamMembers.userId })
+        .from(coupons)
+        .innerJoin(teamMembers, eq(teamMembers.teamId, coupons.teamId))
+        .where(
+          and(
+            eq(coupons.id, couponId),
+            eq(teamMembers.role, TeamMemberRole.Admin)
+          )
+        )
+        .all()
+        .map((teamAdmin) => teamAdmin.id);
+    },
+    render({ referenceId, actorUserId }) {
+      const link = "/team";
+      // The learner is the actor: a Team Seat is claimed once and the row
+      // records who claimed it, so the actor and the redeemer are the same.
+      const seat = db
+        .select({ learnerName: users.name, courseTitle: courses.title })
+        .from(coupons)
+        .innerJoin(courses, eq(coupons.courseId, courses.id))
+        .innerJoin(users, eq(users.id, actorUserId))
+        .where(eq(coupons.id, referenceId))
+        .get();
+      // Coupons, users and courses are never deleted; the fallback only keeps
+      // render total.
+      if (!seat) return { text: "A Team Seat was claimed", link };
+      return {
+        text: `**${seat.learnerName}** claimed a seat on **${seat.courseTitle}**`,
+        link,
+      };
+    },
+  },
 };
 
 /**
@@ -204,12 +244,6 @@ function staffReplyLink(
   return `${lessonLink}#comment-${reply.id}`;
 }
 
-function rulesFor(kind: NotificationKind): KindRules {
-  const rules = kinds[kind];
-  if (!rules) throw new Error(`Notification kind "${kind}" has no rules yet`);
-  return rules;
-}
-
 /**
  * Tells everyone who should hear about something that `actorUserId` just did.
  * Writes one Notification per recipient, never to the actor.
@@ -219,7 +253,7 @@ export function notify(
   referenceId: number,
   actorUserId: number
 ): void {
-  const recipients = new Set(rulesFor(kind).recipients(referenceId));
+  const recipients = new Set(kinds[kind].recipients(referenceId));
   recipients.delete(actorUserId);
   for (const recipientUserId of recipients) {
     db.insert(notifications)
@@ -296,5 +330,5 @@ function unreadFor(userId: number) {
 export function renderNotification(
   notification: Notification
 ): RenderedNotification {
-  return rulesFor(notification.kind).render(notification);
+  return kinds[notification.kind].render(notification);
 }

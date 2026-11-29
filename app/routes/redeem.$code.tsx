@@ -12,7 +12,14 @@ import { Ticket, AlertCircle, CheckCircle2, Globe } from "lucide-react";
 import { data } from "react-router";
 import { db } from "~/db";
 import { isUserEnrolled } from "~/lib/access.server";
-import { purchases, coupons, courses, enrollments } from "~/db/schema";
+import { notify } from "~/lib/notifications.server";
+import {
+  purchases,
+  coupons,
+  courses,
+  enrollments,
+  NotificationKind,
+} from "~/db/schema";
 import { eq } from "drizzle-orm";
 
 function getCourseById(id: number) {
@@ -66,6 +73,7 @@ function redeemCoupon(
     })
     .where(eq(coupons.id, coupon.id))
     .run();
+  notify(NotificationKind.SeatClaimed, coupon.id, userId);
 
   const enrollment = db
     .insert(enrollments)

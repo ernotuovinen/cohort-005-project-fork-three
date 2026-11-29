@@ -2835,7 +2835,9 @@ This course is still in draft while the cluster examples are rewritten against t
   // not, so Alex's bell shows a badge.
   //
   // One per seeded question and staff reply, as createComment writes them.
-  // Seat claimed is seeded by the slice that adds its rules.
+  //
+  // One per claimed Team Seat, to every Team Admin of its team, as the redeem
+  // flow writes it.
 
   db.insert(schema.notifications)
     .values([
@@ -2943,6 +2945,56 @@ This course is still in draft while the cluster examples are rewritten against t
     });
   }
   db.insert(schema.notifications).values(commentNotifications).run();
+
+  // Seat claimed: to every Team Admin of the seat's team, never to the learner
+  // who claimed it. Same rules as the kinds registry. Each team's latest claim
+  // is still unread and the earlier ones opened, so Bossy McBossface (Liam
+  // after Olivia) and the generated Team Admins show a badge.
+  const claimedSeats = db
+    .select({
+      id: schema.coupons.id,
+      teamId: schema.coupons.teamId,
+      learnerId: schema.coupons.redeemedByUserId,
+      redeemedAt: schema.coupons.redeemedAt,
+    })
+    .from(schema.coupons)
+    .where(isNotNull(schema.coupons.redeemedByUserId))
+    .all();
+  const teamAdmins = db
+    .select({
+      teamId: schema.teamMembers.teamId,
+      userId: schema.teamMembers.userId,
+    })
+    .from(schema.teamMembers)
+    .where(eq(schema.teamMembers.role, TeamMemberRole.Admin))
+    .all();
+  const latestClaimOfTeam = new Map<number, string>();
+  for (const seat of claimedSeats) {
+    const latest = latestClaimOfTeam.get(seat.teamId);
+    if (seat.redeemedAt && (!latest || seat.redeemedAt > latest))
+      latestClaimOfTeam.set(seat.teamId, seat.redeemedAt);
+  }
+  const seatNotifications = claimedSeats.flatMap((seat) =>
+    teamAdmins
+      .filter(
+        (teamAdmin) =>
+          teamAdmin.teamId === seat.teamId &&
+          teamAdmin.userId !== seat.learnerId
+      )
+      .map((teamAdmin) => ({
+        recipientUserId: teamAdmin.userId,
+        kind: NotificationKind.SeatClaimed,
+        referenceId: seat.id,
+        actorUserId: seat.learnerId!,
+        createdAt: seat.redeemedAt!,
+        readAt:
+          seat.redeemedAt === latestClaimOfTeam.get(seat.teamId)
+            ? null
+            : seat.redeemedAt,
+      }))
+  );
+  if (seatNotifications.length > 0)
+    db.insert(schema.notifications).values(seatNotifications).run();
 
   console.log(`Created ${countRows(schema.notifications)} notifications.`);
 

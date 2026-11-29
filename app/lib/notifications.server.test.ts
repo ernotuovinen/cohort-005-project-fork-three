@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, seedBaseData } from "~/test/setup";
 import * as schema from "~/db/schema";
-import { NotificationKind, RefundStatus, UserRole } from "~/db/schema";
+import {
+  NotificationKind,
+  RefundStatus,
+  TeamMemberRole,
+  UserRole,
+} from "~/db/schema";
 
 let testDb: ReturnType<typeof createTestDb>;
 
@@ -396,6 +401,102 @@ describe("staff reply", () => {
       {
         text: "**Test Instructor** replied to your question on **First Steps**",
         link: `/courses/test-course/lessons/${lesson.id}`,
+      },
+    ]);
+  });
+});
+
+describe("seat claimed", () => {
+  /** A team with a Team Licence on the base course; `admins` and `members` join it. */
+  function teamLicence({
+    admins,
+    members = [],
+  }: {
+    admins: number[];
+    members?: number[];
+  }) {
+    const team = testDb.insert(schema.teams).values({}).returning().get();
+    const roles = [
+      ...admins.map((userId) => ({ userId, role: TeamMemberRole.Admin })),
+      ...members.map((userId) => ({ userId, role: TeamMemberRole.Member })),
+    ];
+    for (const { userId, role } of roles) {
+      testDb
+        .insert(schema.teamMembers)
+        .values({ teamId: team.id, userId, role })
+        .run();
+    }
+    const purchase = testDb
+      .insert(schema.purchases)
+      .values({
+        userId: admins[0],
+        courseId: base.course.id,
+        amountPaid: 39500,
+      })
+      .returning()
+      .get();
+    return { team, purchase };
+  }
+
+  /** `learnerId` claims a fresh Team Seat on the licence, as the redeem flow does. */
+  function claimSeat(
+    licence: ReturnType<typeof teamLicence>,
+    learnerId: number
+  ) {
+    const seat = testDb
+      .insert(schema.coupons)
+      .values({
+        teamId: licence.team.id,
+        courseId: base.course.id,
+        purchaseId: licence.purchase.id,
+        code: `SEAT-${Math.random().toString(36).slice(2)}`,
+        redeemedByUserId: learnerId,
+        redeemedAt: new Date().toISOString(),
+      })
+      .returning()
+      .get();
+    notify(NotificationKind.SeatClaimed, seat.id, learnerId);
+    return seat;
+  }
+
+  it("notifies every Team Admin of the team, and no plain member", () => {
+    const bossy = addUser("Bossy Admin", UserRole.Student);
+    const second = addUser("Second Admin", UserRole.Student);
+    const member = addUser("Plain Member", UserRole.Student);
+    const licence = teamLicence({
+      admins: [bossy.id, second.id],
+      members: [member.id],
+    });
+
+    claimSeat(licence, base.user.id);
+
+    expect(listNotifications(bossy.id)).toHaveLength(1);
+    expect(listNotifications(second.id)).toHaveLength(1);
+    expect(listNotifications(member.id)).toHaveLength(0);
+    expect(listNotifications(base.user.id)).toHaveLength(0);
+  });
+
+  it("never notifies a Team Admin who claims a seat on their own team", () => {
+    const bossy = addUser("Bossy Admin", UserRole.Student);
+    const second = addUser("Second Admin", UserRole.Student);
+    const licence = teamLicence({ admins: [bossy.id, second.id] });
+
+    claimSeat(licence, bossy.id);
+
+    expect(listNotifications(bossy.id)).toHaveLength(0);
+    expect(listNotifications(second.id)).toHaveLength(1);
+  });
+
+  it("names the learner and course and links to the Team page", () => {
+    const bossy = addUser("Bossy Admin", UserRole.Student);
+    const licence = teamLicence({ admins: [bossy.id] });
+
+    claimSeat(licence, base.user.id);
+
+    expect(listNotifications(bossy.id).map(renderNotification)).toEqual([
+      {
+        text: "**Test User** claimed a seat on **Test Course**",
+        link: "/team",
       },
     ]);
   });
