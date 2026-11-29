@@ -5,6 +5,12 @@ import { DevUI } from "~/components/dev-ui";
 import { Toaster } from "sonner";
 import { getCurrentUserId, getDevCountry } from "~/lib/session";
 import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
+import {
+  countUnreadNotifications,
+  listNotifications,
+  renderNotification,
+} from "~/lib/notifications.server";
+import type { NotificationSummary } from "~/components/notification-bell";
 import { eq, and, or, sql, desc } from "drizzle-orm";
 import { db } from "~/db";
 import {
@@ -171,6 +177,23 @@ function getRecentlyProgressedCourses(userId: number, limit: number = 3) {
     .all();
 }
 
+/** How many Notifications the bell's popover shows. */
+const BELL_NOTIFICATION_COUNT = 5;
+
+/** The bell's data: the unread count and the most recent rendered rows. */
+function getBellNotifications(userId: number) {
+  const recent: NotificationSummary[] = listNotifications(userId)
+    .slice(0, BELL_NOTIFICATION_COUNT)
+    .map((notification) => ({
+      id: notification.id,
+      kind: notification.kind,
+      ...renderNotification(notification),
+      createdAt: notification.createdAt,
+      read: notification.readAt !== null,
+    }));
+  return { unreadCount: countUnreadNotifications(userId), recent };
+}
+
 export async function loader({ request }: Route.LoaderArgs) {
   const users = getAllUsers();
   const currentUserId = await getCurrentUserId(request);
@@ -213,6 +236,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     countryTierInfo,
     countries: COUNTRIES,
     isTeamAdmin: currentUserId ? isTeamAdmin(currentUserId) : false,
+    notifications: currentUser ? getBellNotifications(currentUser.id) : null,
   };
 }
 
@@ -225,6 +249,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
     countryTierInfo,
     countries,
     isTeamAdmin: userIsTeamAdmin,
+    notifications,
   } = loaderData;
 
   return (
@@ -233,6 +258,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         currentUser={currentUser}
         recentCourses={recentCourses}
         isTeamAdmin={userIsTeamAdmin}
+        notifications={notifications}
       />
       <main className="flex-1 overflow-y-auto">
         <Outlet />
