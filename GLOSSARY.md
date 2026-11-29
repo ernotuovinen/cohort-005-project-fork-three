@@ -75,3 +75,17 @@ _Avoid_: Watch cap, viewing threshold, viewed, progress
 **Completion Limit**:
 A refund is only offered on a course with under half its lessons completed. Past the limit the refund form turns the learner away.
 _Avoid_: Progress cap, completion threshold
+
+### Messaging
+
+**Notification**:
+A stored message to one user about something another user did, such as a Decision on their refund request or a staff reply to their question. It stays until read and is never sent to the user who caused it.
+_Avoid_: Alert, message, inbox item, toast
+
+**Toast**:
+Short on-screen feedback on the user's own action, shown once and never stored. A toast is not a notification.
+_Avoid_: Notification, popup, snackbar
+
+**Unread Notification**:
+A notification the user has not yet opened or marked as read. The count of unread notifications is what the app shows next to the bell.
+_Avoid_: New notification, pending notification
