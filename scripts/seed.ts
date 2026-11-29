@@ -2779,14 +2779,16 @@ This course is still in draft while the cluster examples are rewritten against t
     })
     .returning()
     .all();
-  db.insert(schema.refunds)
+  const [liamOpenRefundRequest] = db
+    .insert(schema.refunds)
     .values({
       purchaseId: liamPurchase.id,
       status: RefundStatus.Open,
       reason: "The pace is too fast for me. I need a more basic course first.",
       requestedAt: daysAgo(1),
     })
-    .run();
+    .returning()
+    .all();
   db.insert(schema.enrollments)
     .values({
       userId: liam.id,
@@ -2823,7 +2825,12 @@ This course is still in draft while the cluster examples are rewritten against t
   // ─── Notifications ───
   // One per Decision above, to the learner who asked, as applyRefundDecision
   // writes it. Sophia has opened hers; Liam has not, so his bell shows a
-  // badge. The other kinds are seeded by the slices that add their rules.
+  // badge.
+  //
+  // One per Refund Request above, to every Admin, as the refund request
+  // action writes it. The decided ones have been opened; Liam's Open one has
+  // not, so Alex's bell shows a badge. The other kinds are seeded by the
+  // slices that add their rules.
 
   db.insert(schema.notifications)
     .values([
@@ -2844,6 +2851,39 @@ This course is still in draft while the cluster examples are rewritten against t
         readAt: null,
       },
     ])
+    .run();
+
+  const admins = db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(eq(schema.users.role, UserRole.Admin))
+    .all();
+  const raisedRefundRequests = [
+    {
+      request: sophiaRefundRequest,
+      learnerId: students[4].id,
+      readAt: hoursAgo(70),
+    },
+    {
+      request: liamDeclinedRefundRequest,
+      learnerId: liam.id,
+      readAt: hoursAgo(140),
+    },
+    { request: liamOpenRefundRequest, learnerId: liam.id, readAt: null },
+  ];
+  db.insert(schema.notifications)
+    .values(
+      admins.flatMap((recipient) =>
+        raisedRefundRequests.map(({ request, learnerId, readAt }) => ({
+          recipientUserId: recipient.id,
+          kind: NotificationKind.RefundRequested,
+          referenceId: request.id,
+          actorUserId: learnerId,
+          createdAt: request.requestedAt,
+          readAt,
+        }))
+      )
+    )
     .run();
 
   console.log(`Created ${countRows(schema.notifications)} notifications.`);

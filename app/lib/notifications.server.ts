@@ -5,8 +5,10 @@ import {
   notifications,
   purchases,
   refunds,
+  users,
   NotificationKind,
   RefundStatus,
+  UserRole,
 } from "~/db/schema";
 
 // Notifications (see GLOSSARY.md): the only module that touches the
@@ -64,6 +66,36 @@ const kinds: Partial<Record<NotificationKind, KindRules>> = {
       return {
         text: `Your refund request for **${request.courseTitle}** was ${outcome}`,
         link: "/settings",
+      };
+    },
+  },
+  [NotificationKind.RefundRequested]: {
+    // Every Admin, so whoever is on duty sees it. `notify` drops the learner
+    // who raised it, even when that learner is an Admin.
+    recipients() {
+      return db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.role, UserRole.Admin))
+        .all()
+        .map((admin) => admin.id);
+    },
+    render({ referenceId }) {
+      const link = "/admin/refund-requests";
+      const request = db
+        .select({ learnerName: users.name, courseTitle: courses.title })
+        .from(refunds)
+        .innerJoin(purchases, eq(refunds.purchaseId, purchases.id))
+        .innerJoin(users, eq(purchases.userId, users.id))
+        .innerJoin(courses, eq(purchases.courseId, courses.id))
+        .where(eq(refunds.id, referenceId))
+        .get();
+      // Refund Requests, users and courses are never deleted; the fallback
+      // only keeps render total.
+      if (!request) return { text: "A refund was requested", link };
+      return {
+        text: `**${request.learnerName}** requested a refund on **${request.courseTitle}**`,
+        link,
       };
     },
   },

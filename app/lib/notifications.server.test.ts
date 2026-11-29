@@ -133,6 +133,45 @@ describe("deciding a Refund Request", () => {
   });
 });
 
+describe("refund requested", () => {
+  it("notifies every Admin, one row each", () => {
+    const second = addUser("Ben Admin", UserRole.Admin);
+    const third = addUser("Cy Admin", UserRole.Admin);
+    const request = openRefundRequest(base.user.id);
+
+    notify(NotificationKind.RefundRequested, request.id, base.user.id);
+
+    for (const each of [admin, second, third]) {
+      expect(listNotifications(each.id)).toHaveLength(1);
+    }
+    expect(listNotifications(base.user.id)).toHaveLength(0);
+    expect(listNotifications(base.instructor.id)).toHaveLength(0);
+  });
+
+  it("never notifies an Admin who raised the Refund Request", () => {
+    const other = addUser("Ben Admin", UserRole.Admin);
+    const request = openRefundRequest(admin.id);
+
+    notify(NotificationKind.RefundRequested, request.id, admin.id);
+
+    expect(listNotifications(admin.id)).toHaveLength(0);
+    expect(listNotifications(other.id)).toHaveLength(1);
+  });
+
+  it("names the learner and course and links to the Refund Requests screen", () => {
+    const request = openRefundRequest(base.user.id);
+
+    notify(NotificationKind.RefundRequested, request.id, base.user.id);
+
+    expect(listNotifications(admin.id).map(renderNotification)).toEqual([
+      {
+        text: "**Test User** requested a refund on **Test Course**",
+        link: "/admin/refund-requests",
+      },
+    ]);
+  });
+});
+
 describe("read state", () => {
   /** Three decided Refund Requests, so the learner has three notifications. */
   function threeNotificationsFor(learnerId: number) {
