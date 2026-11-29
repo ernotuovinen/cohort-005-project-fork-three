@@ -1,0 +1,201 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createTestDb, seedBaseData } from "~/test/setup";
+import * as schema from "~/db/schema";
+import { NotificationKind, RefundStatus, UserRole } from "~/db/schema";
+
+let testDb: ReturnType<typeof createTestDb>;
+
+vi.mock("~/db", () => ({
+  get db() {
+    return testDb;
+  },
+}));
+
+import {
+  countUnreadNotifications,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  notify,
+  renderNotification,
+} from "./notifications.server";
+import { applyRefundDecision } from "./refunds.server";
+
+let base: ReturnType<typeof seedBaseData>;
+let admin: typeof schema.users.$inferSelect;
+
+beforeEach(() => {
+  testDb = createTestDb();
+  base = seedBaseData(testDb);
+  admin = addUser("Ada Admin", UserRole.Admin);
+});
+
+function addUser(name: string, role: UserRole) {
+  return testDb
+    .insert(schema.users)
+    .values({ name, email: `${name.replace(/\s/g, ".")}@example.com`, role })
+    .returning()
+    .get();
+}
+
+/** A Purchase of the base course by `learnerId`, with an Open Refund Request on it. */
+function openRefundRequest(learnerId: number) {
+  const purchase = testDb
+    .insert(schema.purchases)
+    .values({ userId: learnerId, courseId: base.course.id, amountPaid: 7900 })
+    .returning()
+    .get();
+
+  return testDb
+    .insert(schema.refunds)
+    .values({
+      purchaseId: purchase.id,
+      status: RefundStatus.Open,
+      reason: "Not what I expected.",
+    })
+    .returning()
+    .get();
+}
+
+describe("refund decided", () => {
+  it("notifies the learner who made the purchase", () => {
+    const request = openRefundRequest(base.user.id);
+
+    notify(NotificationKind.RefundDecided, request.id, admin.id);
+
+    expect(listNotifications(base.user.id)).toHaveLength(1);
+    expect(listNotifications(base.instructor.id)).toHaveLength(0);
+  });
+
+  it("never notifies the user who made the Decision", () => {
+    // An Admin who bought the course and decides their own Refund Request.
+    const request = openRefundRequest(admin.id);
+
+    notify(NotificationKind.RefundDecided, request.id, admin.id);
+
+    expect(listNotifications(admin.id)).toHaveLength(0);
+  });
+});
+
+describe("deciding a Refund Request", () => {
+  it("tells the learner it was approved and links to settings", () => {
+    const request = openRefundRequest(base.user.id);
+
+    applyRefundDecision(request.id, {
+      outcome: "approve",
+      decidedByUserId: admin.id,
+    });
+
+    const rendered = listNotifications(base.user.id).map(renderNotification);
+    expect(rendered).toEqual([
+      {
+        text: "Your refund request for **Test Course** was approved",
+        link: "/settings",
+      },
+    ]);
+    expect(listNotifications(admin.id)).toHaveLength(0);
+  });
+
+  it("tells the learner it was declined and links to settings", () => {
+    const request = openRefundRequest(base.user.id);
+
+    applyRefundDecision(request.id, {
+      outcome: "decline",
+      decidedByUserId: admin.id,
+      reason: "Most of the course is already completed.",
+    });
+
+    const rendered = listNotifications(base.user.id).map(renderNotification);
+    expect(rendered).toEqual([
+      {
+        text: "Your refund request for **Test Course** was declined",
+        link: "/settings",
+      },
+    ]);
+    expect(listNotifications(admin.id)).toHaveLength(0);
+  });
+
+  it("writes nothing when the Decision is refused", () => {
+    const request = openRefundRequest(base.user.id);
+    applyRefundDecision(request.id, {
+      outcome: "approve",
+      decidedByUserId: admin.id,
+    });
+
+    const second = applyRefundDecision(request.id, {
+      outcome: "decline",
+      decidedByUserId: admin.id,
+      reason: "Too late.",
+    });
+
+    expect(second).toEqual({ ok: false, reason: "already-decided" });
+    expect(listNotifications(base.user.id)).toHaveLength(1);
+  });
+});
+
+describe("read state", () => {
+  /** Three decided Refund Requests, so the learner has three notifications. */
+  function threeNotificationsFor(learnerId: number) {
+    for (let i = 0; i < 3; i++) {
+      notify(
+        NotificationKind.RefundDecided,
+        openRefundRequest(learnerId).id,
+        admin.id
+      );
+    }
+    return listNotifications(learnerId);
+  }
+
+  it("lists newest first", () => {
+    const [newest, , oldest] = threeNotificationsFor(base.user.id);
+    expect(newest.id).toBeGreaterThan(oldest.id);
+  });
+
+  it("counts every new notification as unread", () => {
+    expect(countUnreadNotifications(base.user.id)).toBe(0);
+
+    threeNotificationsFor(base.user.id);
+
+    expect(countUnreadNotifications(base.user.id)).toBe(3);
+    expect(countUnreadNotifications(admin.id)).toBe(0);
+  });
+
+  it("marks one read and leaves the others unread", () => {
+    const [first] = threeNotificationsFor(base.user.id);
+
+    expect(markNotificationRead(first.id, base.user.id)).toBe(true);
+
+    expect(countUnreadNotifications(base.user.id)).toBe(2);
+    const stillUnread = listNotifications(base.user.id).filter(
+      (n) => n.readAt === null
+    );
+    expect(stillUnread.map((n) => n.id)).not.toContain(first.id);
+  });
+
+  it("refuses to mark another user's notification read", () => {
+    const [first] = threeNotificationsFor(base.user.id);
+
+    expect(markNotificationRead(first.id, base.instructor.id)).toBe(false);
+
+    expect(countUnreadNotifications(base.user.id)).toBe(3);
+  });
+
+  it("does not change read state by listing", () => {
+    threeNotificationsFor(base.user.id);
+    listNotifications(base.user.id);
+    listNotifications(base.user.id);
+
+    expect(countUnreadNotifications(base.user.id)).toBe(3);
+  });
+
+  it("marks all of one user's notifications read, and only theirs", () => {
+    const other = addUser("Other Learner", UserRole.Student);
+    threeNotificationsFor(base.user.id);
+    threeNotificationsFor(other.id);
+
+    markAllNotificationsRead(base.user.id);
+
+    expect(countUnreadNotifications(base.user.id)).toBe(0);
+    expect(countUnreadNotifications(other.id)).toBe(3);
+  });
+});

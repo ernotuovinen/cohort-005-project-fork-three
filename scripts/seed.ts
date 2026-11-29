@@ -13,6 +13,7 @@ import {
   LessonProgressStatus,
   QuestionType,
   TeamMemberRole,
+  NotificationKind,
 } from "../app/db/schema";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -65,6 +66,7 @@ async function seed() {
 
   // Drop and recreate tables for a clean seed
   sqlite.exec(`
+    DROP TABLE IF EXISTS notifications;
     DROP TABLE IF EXISTS comments;
     DROP TABLE IF EXISTS course_ratings;
     DROP TABLE IF EXISTS video_watch_events;
@@ -2282,7 +2284,8 @@ This course is still in draft while the cluster examples are rewritten against t
   // Sophia asked for a refund three days ago and the Admin declined it. A
   // Declined Refund Request leaves her Enrollment alone, so she still has
   // access and may raise a new Refund Request.
-  db.insert(schema.refunds)
+  const [sophiaRefundRequest] = db
+    .insert(schema.refunds)
     .values({
       purchaseId: sophiaPurchase.id,
       status: RefundStatus.Declined,
@@ -2293,7 +2296,8 @@ This course is still in draft while the cluster examples are rewritten against t
       declineReason:
         "The course page lists the topics, and React is not one of them. Lesson 5 links to a free React guide.",
     })
-    .run();
+    .returning()
+    .all();
 
   console.log(`Created ${countRows(schema.purchases)} individual purchases.`);
 
@@ -2745,7 +2749,9 @@ This course is still in draft while the cluster examples are rewritten against t
   // ─── Liam's Purchase ───
   // One learner part-way through a recent purchase, with an Open Refund
   // Request waiting on an Admin's Decision. The dates count back from today,
-  // so the request always falls inside the fourteen-day refund window.
+  // so the request always falls inside the fourteen-day refund window. An
+  // earlier request on the same purchase was declined, which is what lets him
+  // ask again.
 
   const liam = studentByEmail("liam@example.com");
   const [liamPurchase] = db
@@ -2756,6 +2762,20 @@ This course is still in draft while the cluster examples are rewritten against t
       amountPaid: 7900,
       country: null,
       createdAt: daysAgo(9),
+    })
+    .returning()
+    .all();
+  const [liamDeclinedRefundRequest] = db
+    .insert(schema.refunds)
+    .values({
+      purchaseId: liamPurchase.id,
+      status: RefundStatus.Declined,
+      reason: "Not sure this course is for me.",
+      requestedAt: daysAgo(6),
+      decidedAt: daysAgo(5),
+      decidedByUserId: admin.id,
+      declineReason:
+        "We need to know what is not working for you before we can refund. Tell us in a new request and we will look again.",
     })
     .returning()
     .all();
@@ -2799,6 +2819,34 @@ This course is still in draft while the cluster examples are rewritten against t
       updatedAt: daysAgo(6),
     })
     .run();
+
+  // ─── Notifications ───
+  // One per Decision above, to the learner who asked, as applyRefundDecision
+  // writes it. Sophia has opened hers; Liam has not, so his bell shows a
+  // badge. The other kinds are seeded by the slices that add their rules.
+
+  db.insert(schema.notifications)
+    .values([
+      {
+        recipientUserId: students[4].id, // Sophia
+        kind: NotificationKind.RefundDecided,
+        referenceId: sophiaRefundRequest.id,
+        actorUserId: admin.id,
+        createdAt: daysAgo(2),
+        readAt: hoursAgo(40),
+      },
+      {
+        recipientUserId: liam.id,
+        kind: NotificationKind.RefundDecided,
+        referenceId: liamDeclinedRefundRequest.id,
+        actorUserId: admin.id,
+        createdAt: daysAgo(5),
+        readAt: null,
+      },
+    ])
+    .run();
+
+  console.log(`Created ${countRows(schema.notifications)} notifications.`);
 
   // ─── Flush watch events ───
   // Batched: the heartbeat makes these by far the largest table, and one
@@ -2856,6 +2904,9 @@ This course is still in draft while the cluster examples are rewritten against t
   );
   console.log(
     `  Teams: ${countRows(schema.teams)}, coupons: ${countRows(schema.coupons)} (${countRows(schema.coupons, isNotNull(schema.coupons.redeemedByUserId))} redeemed)`
+  );
+  console.log(
+    `  Notifications: ${countRows(schema.notifications)} (${countRows(schema.notifications, isNull(schema.notifications.readAt))} unread)`
   );
 }
 
