@@ -120,6 +120,11 @@ A Student's flag on a Lesson, so they can find it again. One per Student per
 Lesson, and the Student is the only one who sees it.
 _Avoid_: Favourite, star, saved item
 
+**Saved**:
+The page where a Student finds their own Bookmarks and Notes, each linking
+back to its Lesson. Nobody else's rows ever appear there.
+_Avoid_: Library, favourites, collection
+
 **Note**:
 A Student's own writing about a Lesson, private to the Student who wrote it.
 One per Student per Lesson. A Note is not a Comment — a Comment is addressed
