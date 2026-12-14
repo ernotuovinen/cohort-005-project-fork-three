@@ -5,7 +5,6 @@ import type { Route } from "./+types/instructor.$courseId.lessons.$lessonId.quiz
 import { requireCourseStaff } from "~/modules/course-access/server";
 import {
   QuestionType,
-  courses,
   modules,
   lessons,
   quizzes,
@@ -49,6 +48,7 @@ import {
 import { data, isRouteErrorResponse } from "react-router";
 import { z } from "zod";
 import { parseFormData, parseParams } from "~/lib/validation";
+import { getCourseById } from "~/modules/courses/server";
 
 const quizParamsSchema = z.object({
   courseId: z.coerce.number().int(),
@@ -109,10 +109,6 @@ interface WizardState {
 
 function generateId() {
   return Math.random().toString(36).slice(2, 10);
-}
-
-function getCourseById(id: number) {
-  return db.select().from(courses).where(eq(courses.id, id)).get();
 }
 
 function getModuleById(id: number) {

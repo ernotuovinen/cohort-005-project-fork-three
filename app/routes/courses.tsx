@@ -5,7 +5,6 @@ import {
   courses as coursesTable,
   categories as categoriesTable,
   users,
-  modules,
   lessons,
   enrollments as enrollmentsTable,
   lessonProgress,
@@ -25,6 +24,10 @@ import { formatPrice } from "~/lib/utils";
 import { resolveCountry } from "~/lib/country.server";
 import { calculatePppPrice } from "~/lib/ppp";
 import { StarRating } from "~/components/star-rating";
+import {
+  getCourseLessonIds,
+  getLessonCountForCourse,
+} from "~/modules/courses/server";
 
 function buildCourseQuery(
   search: string | null,
@@ -87,24 +90,6 @@ function buildCourseQuery(
   return sorted.limit(limit).offset(offset).all();
 }
 
-function getLessonCountForCourse(courseId: number) {
-  const courseModules = db
-    .select({ id: modules.id })
-    .from(modules)
-    .where(eq(modules.courseId, courseId))
-    .all();
-
-  if (courseModules.length === 0) return 0;
-
-  const count = db
-    .select({ count: sql<number>`count(*)` })
-    .from(lessons)
-    .where(or(...courseModules.map((m) => eq(lessons.moduleId, m.id)))!)
-    .get();
-
-  return count?.count ?? 0;
-}
-
 function getAllCategories() {
   return db
     .select()
@@ -135,24 +120,6 @@ function getUserEnrolledCourses(userId: number) {
       )
     )
     .all();
-}
-
-function getCourseLessonIds(courseId: number): number[] {
-  const courseModules = db
-    .select({ id: modules.id })
-    .from(modules)
-    .where(eq(modules.courseId, courseId))
-    .all();
-
-  if (courseModules.length === 0) return [];
-
-  const courseLessons = db
-    .select({ id: lessons.id })
-    .from(lessons)
-    .where(or(...courseModules.map((m) => eq(lessons.moduleId, m.id)))!)
-    .all();
-
-  return courseLessons.map((l) => l.id);
 }
 
 function calculateProgress(

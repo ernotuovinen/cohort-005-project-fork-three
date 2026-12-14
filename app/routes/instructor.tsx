@@ -20,8 +20,12 @@ import { CourseImage } from "~/components/course-image";
 import { isRouteErrorResponse } from "react-router";
 import { CourseStatus } from "~/db/schema";
 import { db } from "~/db";
-import { courses, modules, lessons, enrollments } from "~/db/schema";
-import { eq, or, sql } from "drizzle-orm";
+import { courses } from "~/db/schema";
+import { eq } from "drizzle-orm";
+import {
+  getEnrollmentCountForCourse,
+  getLessonCountForCourse,
+} from "~/modules/courses/server";
 
 function getCoursesByInstructor(instructorId: number) {
   return db
@@ -29,34 +33,6 @@ function getCoursesByInstructor(instructorId: number) {
     .from(courses)
     .where(eq(courses.instructorId, instructorId))
     .all();
-}
-
-function getLessonCountForCourse(courseId: number) {
-  const courseModules = db
-    .select({ id: modules.id })
-    .from(modules)
-    .where(eq(modules.courseId, courseId))
-    .all();
-
-  if (courseModules.length === 0) return 0;
-
-  const count = db
-    .select({ count: sql<number>`count(*)` })
-    .from(lessons)
-    .where(or(...courseModules.map((m) => eq(lessons.moduleId, m.id)))!)
-    .get();
-
-  return count?.count ?? 0;
-}
-
-function getEnrollmentCountForCourse(courseId: number) {
-  const result = db
-    .select({ count: sql<number>`count(*)` })
-    .from(enrollments)
-    .where(eq(enrollments.courseId, courseId))
-    .get();
-
-  return result?.count ?? 0;
 }
 
 export function meta() {

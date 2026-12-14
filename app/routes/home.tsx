@@ -11,7 +11,8 @@ import { getCurrentUserId, getDevCountry } from "~/lib/session";
 import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
 import { eq, like, and, or, sql } from "drizzle-orm";
 import { db } from "~/db";
-import { courses, categories, users, modules, lessons } from "~/db/schema";
+import { courses, categories, users } from "~/db/schema";
+import { getLessonCountForCourse } from "~/modules/courses/server";
 
 function getAllUsers() {
   return db.select().from(users).all();
@@ -84,24 +85,6 @@ function buildCourseQuery(
         : filtered.orderBy(sql`${courses.createdAt} DESC`);
 
   return sorted.limit(limit).offset(offset).all();
-}
-
-function getLessonCountForCourse(courseId: number) {
-  const courseModules = db
-    .select({ id: modules.id })
-    .from(modules)
-    .where(eq(modules.courseId, courseId))
-    .all();
-
-  if (courseModules.length === 0) return 0;
-
-  const count = db
-    .select({ count: sql<number>`count(*)` })
-    .from(lessons)
-    .where(or(...courseModules.map((m) => eq(lessons.moduleId, m.id)))!)
-    .get();
-
-  return count?.count ?? 0;
 }
 
 export function meta({}: Route.MetaArgs) {

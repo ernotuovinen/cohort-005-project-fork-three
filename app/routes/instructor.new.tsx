@@ -7,7 +7,6 @@ import { requireInstructorOrAdmin } from "~/modules/course-access/server";
 import { parseFormData } from "~/lib/validation";
 import { db } from "~/db";
 import { categories, courses, CourseStatus } from "~/db/schema";
-import { eq } from "drizzle-orm";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -22,6 +21,7 @@ import {
 } from "~/components/ui/select";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { data, isRouteErrorResponse } from "react-router";
+import { getCourseBySlug } from "~/modules/courses/server";
 
 function getAllCategories() {
   return db.select().from(categories).orderBy(categories.name).all();
@@ -32,10 +32,6 @@ function generateSlug(name: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-}
-
-function getCourseBySlug(slug: string) {
-  return db.select().from(courses).where(eq(courses.slug, slug)).get();
 }
 
 function createCourse(

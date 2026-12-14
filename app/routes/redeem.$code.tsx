@@ -13,12 +13,9 @@ import { data } from "react-router";
 import { db } from "~/db";
 import { isUserEnrolled } from "~/modules/course-access/server";
 import { claimTeamSeat } from "~/modules/enrollment/server";
-import { purchases, coupons, courses } from "~/db/schema";
+import { purchases, coupons } from "~/db/schema";
 import { eq } from "drizzle-orm";
-
-function getCourseById(id: number) {
-  return db.select().from(courses).where(eq(courses.id, id)).get();
-}
+import { getCourseById } from "~/modules/courses/server";
 
 function getCouponByCode(code: string) {
   return db.select().from(coupons).where(eq(coupons.code, code)).get();

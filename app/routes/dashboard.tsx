@@ -17,6 +17,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { AlertTriangle, BookOpen, CheckCircle2, GraduationCap, PlayCircle } from "lucide-react";
 import { CourseImage } from "~/components/course-image";
 import { data, isRouteErrorResponse } from "react-router";
+import { getCourseLessonIds } from "~/modules/courses/server";
 
 function getUserEnrolledCourses(userId: number) {
   return db
@@ -35,24 +36,6 @@ function getUserEnrolledCourses(userId: number) {
     // Ended Enrollments grant no access, so they are not "my courses".
     .where(and(eq(enrollments.userId, userId), isNull(enrollments.endedAt)))
     .all();
-}
-
-function getCourseLessonIds(courseId: number): number[] {
-  const courseModules = db
-    .select({ id: modules.id })
-    .from(modules)
-    .where(eq(modules.courseId, courseId))
-    .all();
-
-  if (courseModules.length === 0) return [];
-
-  const courseLessons = db
-    .select({ id: lessons.id })
-    .from(lessons)
-    .where(or(...courseModules.map((m) => eq(lessons.moduleId, m.id)))!)
-    .all();
-
-  return courseLessons.map((l) => l.id);
 }
 
 function getLessonProgress(userId: number, lessonId: number) {

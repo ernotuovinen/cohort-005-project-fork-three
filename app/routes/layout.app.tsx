@@ -23,6 +23,7 @@ import {
   TeamMemberRole,
   LessonProgressStatus,
 } from "~/db/schema";
+import { getCourseLessonIds } from "~/modules/courses/server";
 
 function getAllUsers() {
   return db.select().from(users).all();
@@ -51,24 +52,6 @@ function getTeamForAdmin(userId: number) {
 
 function isTeamAdmin(userId: number) {
   return !!getTeamForAdmin(userId);
-}
-
-function getCourseLessonIds(courseId: number): number[] {
-  const courseModules = db
-    .select({ id: modules.id })
-    .from(modules)
-    .where(eq(modules.courseId, courseId))
-    .all();
-
-  if (courseModules.length === 0) return [];
-
-  const courseLessons = db
-    .select({ id: lessons.id })
-    .from(lessons)
-    .where(or(...courseModules.map((m) => eq(lessons.moduleId, m.id)))!)
-    .all();
-
-  return courseLessons.map((l) => l.id);
 }
 
 function calculateProgress(

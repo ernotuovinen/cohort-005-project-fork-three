@@ -11,11 +11,11 @@ import {
   teams,
   teamMembers,
   coupons,
-  courses,
   users,
   TeamMemberRole,
 } from "~/db/schema";
 import { eq, and } from "drizzle-orm";
+import { getCourseById } from "~/modules/courses/server";
 
 function getTeamForAdmin(userId: number) {
   const membership = db
@@ -36,10 +36,6 @@ function getTeamForAdmin(userId: number) {
 
 function getCouponsForTeam(teamId: number) {
   return db.select().from(coupons).where(eq(coupons.teamId, teamId)).all();
-}
-
-function getCourseById(id: number) {
-  return db.select().from(courses).where(eq(courses.id, id)).get();
 }
 
 function getUserById(id: number) {

@@ -10,7 +10,6 @@ import {
   modules,
   lessons,
   users,
-  courses,
   enrollments,
   quizzes,
   quizAttempts,
@@ -18,13 +17,10 @@ import {
   LessonProgressStatus,
 } from "~/db/schema";
 import { eq, and, or, sql, desc } from "drizzle-orm";
+import { getCourseById, getCourseLessonIds } from "~/modules/courses/server";
 
 function getUserById(id: number) {
   return db.select().from(users).where(eq(users.id, id)).get();
-}
-
-function getCourseById(id: number) {
-  return db.select().from(courses).where(eq(courses.id, id)).get();
 }
 
 function getCourseEnrolledStudents(courseId: number) {
@@ -54,24 +50,6 @@ function getBestAttempt(userId: number, quizId: number) {
     .orderBy(desc(quizAttempts.score))
     .limit(1)
     .get();
-}
-
-function getCourseLessonIds(courseId: number): number[] {
-  const courseModules = db
-    .select({ id: modules.id })
-    .from(modules)
-    .where(eq(modules.courseId, courseId))
-    .all();
-
-  if (courseModules.length === 0) return [];
-
-  const courseLessons = db
-    .select({ id: lessons.id })
-    .from(lessons)
-    .where(or(...courseModules.map((m) => eq(lessons.moduleId, m.id)))!)
-    .all();
-
-  return courseLessons.map((l) => l.id);
 }
 
 function calculateProgress(
