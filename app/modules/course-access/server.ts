@@ -125,3 +125,19 @@ export async function requireInstructorOrAdmin(request: Request) {
 
   return { userId, user, isAdmin: user.role === UserRole.Admin };
 }
+
+/**
+ * Throws 401 when signed out (or the session's user is gone), 403 unless the
+ * user is an Admin. Returns the Admin's user row. Use in loader and action of
+ * every Admin screen: loader guards don't protect actions.
+ */
+export async function requireAdmin(request: Request) {
+  const userId = await requireSignedInUser(request);
+  const user = getUserById(db, userId);
+
+  if (!user || user.role !== UserRole.Admin) {
+    throw data("Only admins can access this page.", { status: 403 });
+  }
+
+  return user;
+}
