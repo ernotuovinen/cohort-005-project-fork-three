@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import type { Route } from "./+types/courses.$slug.$moduleId";
 import { getCurrentUserId } from "~/lib/session";
 import { db } from "~/db";
-import { isUserEnrolled } from "~/lib/access.server";
+import { isUserEnrolled } from "~/modules/course-access/server";
 import {
   categories,
   courses,

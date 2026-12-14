@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Route } from "./+types/courses.$slug.purchase";
 import { getCurrentUserId } from "~/lib/session";
 import { db } from "~/db";
-import { findEnrollment, isUserEnrolled } from "~/lib/access.server";
+import { findEnrollment, isUserEnrolled } from "~/modules/course-access/server";
 import {
   courses,
   categories,

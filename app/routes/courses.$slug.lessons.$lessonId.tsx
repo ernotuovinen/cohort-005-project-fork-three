@@ -2,8 +2,11 @@ import { useState, useEffect, useCallback } from "react";
 import { Link, useFetcher, useNavigate } from "react-router";
 import { toast } from "sonner";
 import type { Route } from "./+types/courses.$slug.lessons.$lessonId";
-import { getCurrentUserId } from "~/lib/session";
-import { getAccess, requireContentAccess } from "~/lib/access.server";
+import {
+  getCourseAccess,
+  requireContentAccess,
+  requireUserId,
+} from "~/modules/course-access/server";
 import { renderComment } from "~/lib/comment-markdown.server";
 import {
   CommentThread,
@@ -676,7 +679,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     throw data("Lesson not found in this course", { status: 404 });
   }
 
-  const access = await getAccess(request, course.id);
+  const access = await getCourseAccess(request, course.id);
   const currentUserId = access.userId;
   const enrolled = access.enrolled;
   let lessonStatus: string | null = null;
@@ -715,10 +718,12 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     }
   }
 
-  // PPP Access Guard — resolved by getAccess, which treats a blocked user as
-  // having no access to the course's content at all.
-  const { pppBlocked, pppBlockedCountry, pppPurchaseCountry, canViewContent } =
-    access;
+  // PPP Access Guard — resolved by Course Access, which treats a blocked user
+  // as having no access to the course's content at all.
+  const { countryBlock, canViewContent } = access;
+  const pppBlocked = countryBlock !== null;
+  const pppBlockedCountry = countryBlock?.currentCountry ?? null;
+  const pppPurchaseCountry = countryBlock?.purchaseCountry ?? null;
 
   // Comments are confidential to the course: only people who can read the
   // lesson can read the discussion on it.
@@ -819,7 +824,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     pppPurchaseCountry,
     comments,
     canViewContent,
-    canModerate: access.isStaff,
+    canModerate: access.isCourseStaff,
     instructorName: instructor?.name ?? "your instructor",
   };
 }
@@ -832,10 +837,8 @@ export async function action({ params, request }: Route.ActionArgs) {
     throw data("Course not found", { status: 404 });
   }
 
-  const currentUserId = await getCurrentUserId(request);
-  if (!currentUserId) {
-    throw data("You must be logged in", { status: 401 });
-  }
+  // Every intent needs a signed-in user; this is the action's one 401.
+  const currentUserId = await requireUserId(request);
 
   const formData = await request.formData();
   const intent = formData.get("intent");
@@ -887,7 +890,7 @@ export async function action({ params, request }: Route.ActionArgs) {
       if (!existing || existing.lessonId !== lessonId) {
         throw data("Comment not found", { status: 404 });
       }
-      deleteComment(parsed.data.commentId, currentUserId, access.isStaff);
+      deleteComment(parsed.data.commentId, currentUserId, access.isCourseStaff);
       return { ok: true };
     } catch (error) {
       // Service validation failures are user-correctable; anything thrown as a
