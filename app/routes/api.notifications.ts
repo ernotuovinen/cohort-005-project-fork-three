@@ -1,7 +1,7 @@
 import { data, redirect } from "react-router";
 import { z } from "zod";
 import type { Route } from "./+types/api.notifications";
-import { requireUserId } from "~/lib/access.server";
+import { requireUserId } from "~/modules/course-access/server";
 import { parseFormData } from "~/lib/validation";
 import {
   listNotifications,

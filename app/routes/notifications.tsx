@@ -1,7 +1,7 @@
 import { isRouteErrorResponse, Link, useFetcher } from "react-router";
 import { AlertTriangle, Bell } from "lucide-react";
 import type { Route } from "./+types/notifications";
-import { requireUserId } from "~/lib/access.server";
+import { requireUserId } from "~/modules/course-access/server";
 import {
   listNotifications,
   summarizeNotification,

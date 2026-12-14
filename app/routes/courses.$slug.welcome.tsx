@@ -1,7 +1,7 @@
 import { Link, redirect } from "react-router";
 import type { Route } from "./+types/courses.$slug.welcome";
 import { db } from "~/db";
-import { isUserEnrolled } from "~/lib/access.server";
+import { isUserEnrolled } from "~/modules/course-access/server";
 import {
   courses,
   categories,

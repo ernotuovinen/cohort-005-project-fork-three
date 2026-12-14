@@ -17,7 +17,7 @@ import {
   RefundStatus,
 } from "~/db/schema";
 import { getDiscountForCountry } from "~/lib/ppp";
-import { enrolledIn } from "~/lib/access.server";
+import { enrolledIn } from "~/modules/course-access/server";
 import { formatPrice } from "~/lib/utils";
 import { notify } from "~/lib/notifications.server";
 

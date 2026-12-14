@@ -11,7 +11,7 @@ import { Button } from "~/components/ui/button";
 import { Ticket, AlertCircle, CheckCircle2, Globe } from "lucide-react";
 import { data } from "react-router";
 import { db } from "~/db";
-import { isUserEnrolled } from "~/lib/access.server";
+import { isUserEnrolled } from "~/modules/course-access/server";
 import { notify } from "~/lib/notifications.server";
 import {
   purchases,
