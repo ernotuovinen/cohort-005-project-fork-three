@@ -3,12 +3,14 @@ import { z } from "zod";
 import type { Route } from "./+types/api.video-tracking";
 import { getCurrentUserId } from "~/lib/session";
 import { parseJsonBody } from "~/lib/validation";
-import { db } from "~/db";
-import { videoWatchEvents } from "~/db/schema";
+import {
+  WATCH_EVENT_TYPES,
+  recordWatchEvent,
+} from "~/modules/lesson-completion/server";
 
 const videoTrackingSchema = z.object({
   lessonId: z.number(),
-  eventType: z.string(),
+  eventType: z.enum(WATCH_EVENT_TYPES),
   positionSeconds: z.number(),
 });
 
@@ -24,18 +26,7 @@ export async function action({ request }: Route.ActionArgs) {
     throw data("Invalid parameters", { status: 400 });
   }
 
-  const { lessonId, eventType, positionSeconds } = parsed.data;
-
-  db
-    .insert(videoWatchEvents)
-    .values({
-      userId: currentUserId,
-      lessonId,
-      eventType,
-      positionSeconds,
-    })
-    .returning()
-    .get();
+  await recordWatchEvent({ userId: currentUserId, ...parsed.data });
 
   return { success: true };
 }

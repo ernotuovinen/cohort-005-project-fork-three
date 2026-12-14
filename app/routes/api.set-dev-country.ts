@@ -1,4 +1,5 @@
 import { redirect } from "react-router";
+import { assertDevelopment } from "~/lib/dev-only.server";
 import { z } from "zod";
 import type { Route } from "./+types/api.set-dev-country";
 import { setDevCountry } from "~/lib/session";
@@ -9,6 +10,7 @@ const setDevCountrySchema = z.object({
 });
 
 export async function action({ request, url }: Route.ActionArgs) {
+  assertDevelopment();
   const formData = await request.formData();
   const parsed = parseFormData(formData, setDevCountrySchema);
 

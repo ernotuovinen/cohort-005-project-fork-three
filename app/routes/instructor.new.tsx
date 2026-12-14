@@ -3,12 +3,10 @@ import { Link, redirect, useFetcher } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
 import type { Route } from "./+types/instructor.new";
-import { getCurrentUserId } from "~/lib/session";
+import { requireInstructorOrAdmin } from "~/modules/course-access/server";
 import { parseFormData } from "~/lib/validation";
-import { UserRole } from "~/db/schema";
 import { db } from "~/db";
-import { users, categories, courses, CourseStatus } from "~/db/schema";
-import { eq } from "drizzle-orm";
+import { categories, courses, CourseStatus } from "~/db/schema";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -23,10 +21,7 @@ import {
 } from "~/components/ui/select";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { data, isRouteErrorResponse } from "react-router";
-
-function getUserById(id: number) {
-  return db.select().from(users).where(eq(users.id, id)).get();
-}
+import { getCourseBySlug } from "~/modules/courses/server";
 
 function getAllCategories() {
   return db.select().from(categories).orderBy(categories.name).all();
@@ -37,10 +32,6 @@ function generateSlug(name: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-}
-
-function getCourseBySlug(slug: string) {
-  return db.select().from(courses).where(eq(courses.slug, slug)).get();
 }
 
 function createCourse(
@@ -88,21 +79,7 @@ export function meta() {
 }
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const currentUserId = await getCurrentUserId(request);
-
-  if (!currentUserId) {
-    throw data("Select a user from the DevUI panel to create a course.", {
-      status: 401,
-    });
-  }
-
-  const user = getUserById(currentUserId);
-
-  if (!user || user.role !== UserRole.Instructor) {
-    throw data("Only instructors can create courses.", {
-      status: 403,
-    });
-  }
+  await requireInstructorOrAdmin(request);
 
   const categories = getAllCategories();
 
@@ -110,17 +87,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 }
 
 export async function action({ request }: Route.ActionArgs) {
-  const currentUserId = await getCurrentUserId(request);
-
-  if (!currentUserId) {
-    throw data("You must be logged in to create a course.", { status: 401 });
-  }
-
-  const user = getUserById(currentUserId);
-
-  if (!user || user.role !== UserRole.Instructor) {
-    throw data("Only instructors can create courses.", { status: 403 });
-  }
+  const { userId: currentUserId } = await requireInstructorOrAdmin(request);
 
   const formData = await request.formData();
   const parsed = parseFormData(formData, newCourseSchema);

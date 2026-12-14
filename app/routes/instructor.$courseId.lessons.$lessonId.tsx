@@ -2,15 +2,8 @@ import { useState, useEffect } from "react";
 import { Link, useFetcher, useBlocker } from "react-router";
 import { toast } from "sonner";
 import type { Route } from "./+types/instructor.$courseId.lessons.$lessonId";
-import { getCurrentUserId } from "~/lib/session";
-import {
-  UserRole,
-  users,
-  courses,
-  modules,
-  lessons,
-  quizzes,
-} from "~/db/schema";
+import { requireCourseStaff } from "~/modules/course-access/server";
+import { modules, lessons, quizzes } from "~/db/schema";
 import { db } from "~/db";
 import { eq } from "drizzle-orm";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
@@ -29,6 +22,7 @@ import {
 import { data, isRouteErrorResponse } from "react-router";
 import { z } from "zod";
 import { parseFormData, parseParams } from "~/lib/validation";
+import { getCourseById } from "~/modules/courses/server";
 
 const instructorLessonParamsSchema = z.object({
   courseId: z.coerce.number().int(),
@@ -43,20 +37,27 @@ const updateLessonSchema = z.object({
   githubRepoUrl: z.string().trim().optional(),
 });
 
-function getUserById(id: number) {
-  return db.select().from(users).where(eq(users.id, id)).get();
-}
-
-function getCourseById(id: number) {
-  return db.select().from(courses).where(eq(courses.id, id)).get();
-}
-
 function getModuleById(id: number) {
   return db.select().from(modules).where(eq(modules.id, id)).get();
 }
 
 function getLessonById(id: number) {
   return db.select().from(lessons).where(eq(lessons.id, id)).get();
+}
+
+/** The lesson and its module, or a 404 when the lesson is not in this course. */
+function findLessonInCourse(lessonId: number, courseId: number) {
+  const lesson = getLessonById(lessonId);
+  if (!lesson) {
+    throw data("Lesson not found.", { status: 404 });
+  }
+
+  const mod = getModuleById(lesson.moduleId);
+  if (!mod || mod.courseId !== courseId) {
+    throw data("Lesson not found in this course.", { status: 404 });
+  }
+
+  return { lesson, module: mod };
 }
 
 function getQuizByLessonId(lessonId: number) {
@@ -99,38 +100,9 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const currentUserId = await getCurrentUserId(request);
-
-  if (!currentUserId) {
-    throw data("Select a user from the DevUI panel to manage lessons.", {
-      status: 401,
-    });
-  }
-
-  const user = getUserById(currentUserId);
-
-  if (
-    !user ||
-    (user.role !== UserRole.Instructor && user.role !== UserRole.Admin)
-  ) {
-    throw data("Only instructors and admins can access this page.", {
-      status: 403,
-    });
-  }
-
   const courseId = parseInt(params.courseId, 10);
   if (isNaN(courseId)) {
     throw data("Invalid course ID.", { status: 400 });
-  }
-
-  const course = getCourseById(courseId);
-
-  if (!course) {
-    throw data("Course not found.", { status: 404 });
-  }
-
-  if (course.instructorId !== currentUserId && user.role !== UserRole.Admin) {
-    throw data("You can only edit your own courses.", { status: 403 });
   }
 
   const lessonId = parseInt(params.lessonId, 10);
@@ -138,14 +110,15 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     throw data("Invalid lesson ID.", { status: 400 });
   }
 
-  const lesson = getLessonById(lessonId);
-  if (!lesson) {
-    throw data("Lesson not found.", { status: 404 });
-  }
+  await requireCourseStaff(request, courseId);
 
-  const mod = getModuleById(lesson.moduleId);
-  if (!mod || mod.courseId !== courseId) {
-    throw data("Lesson not found in this course.", { status: 404 });
+  // The course id comes from the URL; the lesson must belong to it, so a
+  // lesson from another course is a 404 rather than a 403.
+  const { lesson, module: mod } = findLessonInCourse(lessonId, courseId);
+
+  const course = getCourseById(courseId);
+  if (!course) {
+    throw data("Course not found.", { status: 404 });
   }
 
   const quiz = getQuizByLessonId(lessonId);
@@ -154,45 +127,13 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 }
 
 export async function action({ params, request }: Route.ActionArgs) {
-  const currentUserId = await getCurrentUserId(request);
-
-  if (!currentUserId) {
-    throw data("You must be logged in.", { status: 401 });
-  }
-
-  const user = getUserById(currentUserId);
-  if (
-    !user ||
-    (user.role !== UserRole.Instructor && user.role !== UserRole.Admin)
-  ) {
-    throw data("Only instructors and admins can edit lessons.", {
-      status: 403,
-    });
-  }
-
   const { courseId, lessonId } = parseParams(
     params,
     instructorLessonParamsSchema
   );
 
-  const course = getCourseById(courseId);
-  if (!course) {
-    throw data("Course not found.", { status: 404 });
-  }
-
-  if (course.instructorId !== currentUserId && user.role !== UserRole.Admin) {
-    throw data("You can only edit your own courses.", { status: 403 });
-  }
-
-  const lesson = getLessonById(lessonId);
-  if (!lesson) {
-    throw data("Lesson not found.", { status: 404 });
-  }
-
-  const mod = getModuleById(lesson.moduleId);
-  if (!mod || mod.courseId !== courseId) {
-    throw data("Lesson not found in this course.", { status: 404 });
-  }
+  await requireCourseStaff(request, courseId);
+  findLessonInCourse(lessonId, courseId);
 
   const formData = await request.formData();
   const parsed = parseFormData(formData, updateLessonSchema);

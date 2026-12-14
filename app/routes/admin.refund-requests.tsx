@@ -8,7 +8,6 @@ import {
 } from "react-router";
 import { toast } from "sonner";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,8 +16,8 @@ import {
 } from "lucide-react";
 import type { Route } from "./+types/admin.refund-requests";
 import { db } from "~/db";
-import { RefundStatus, UserRole, users } from "~/db/schema";
-import { getCurrentUserId } from "~/lib/session";
+import { RefundStatus } from "~/db/schema";
+import { requireAdmin } from "~/modules/course-access/server";
 import { parseFormData } from "~/lib/validation";
 import { cn, formatPrice } from "~/lib/utils";
 import {
@@ -45,27 +44,6 @@ const refundRequestActionSchema = z.discriminatedUnion("intent", [
   }),
 ]);
 
-/** Only an Admin may see or decide Refund Requests; owning Instructors may not. */
-async function requireAdmin(request: Request, signedOutMessage: string) {
-  const currentUserId = await getCurrentUserId(request);
-
-  if (!currentUserId) {
-    throw data(signedOutMessage, { status: 401 });
-  }
-
-  const currentUser = db
-    .select({ id: users.id, role: users.role })
-    .from(users)
-    .where(eq(users.id, currentUserId))
-    .get();
-
-  if (!currentUser || currentUser.role !== UserRole.Admin) {
-    throw data("Only Admins can decide Refund Requests.", { status: 403 });
-  }
-
-  return currentUser;
-}
-
 export function meta() {
   return [
     { title: "Refund Requests — Cadence" },
@@ -77,10 +55,7 @@ export function meta() {
 }
 
 export async function loader({ request }: Route.LoaderArgs) {
-  await requireAdmin(
-    request,
-    "Select a user from the DevUI panel to decide Refund Requests."
-  );
+  await requireAdmin(request);
 
   return {
     openRequests: getOpenRefundRequests(),
@@ -91,7 +66,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 }
 
 export async function action({ request }: Route.ActionArgs) {
-  const admin = await requireAdmin(request, "You must be logged in.");
+  const admin = await requireAdmin(request);
 
   const formData = await request.formData();
   const parsed = parseFormData(formData, refundRequestActionSchema);

@@ -2,8 +2,11 @@ import { useState, useEffect, useCallback } from "react";
 import { Link, useFetcher, useNavigate } from "react-router";
 import { toast } from "sonner";
 import type { Route } from "./+types/courses.$slug.lessons.$lessonId";
-import { getCurrentUserId } from "~/lib/session";
-import { getAccess, requireContentAccess } from "~/lib/access.server";
+import {
+  getCourseAccess,
+  requireContentAccess,
+  requireUserId,
+} from "~/modules/course-access/server";
 import { renderComment } from "~/lib/comment-markdown.server";
 import {
   CommentThread,
@@ -13,7 +16,6 @@ import { assertValidCommentBody } from "~/lib/comments";
 import { createComment } from "~/lib/comments.server";
 import { db } from "~/db";
 import {
-  categories,
   comments,
   courses,
   lessonProgress,
@@ -56,6 +58,11 @@ import { data, isRouteErrorResponse } from "react-router";
 import { z } from "zod";
 import { COUNTRIES } from "~/lib/ppp";
 import { parseFormData, parseParams } from "~/lib/validation";
+import { markLessonComplete } from "~/modules/lesson-completion/server";
+import {
+  getCourseBySlug,
+  getCourseWithDetails,
+} from "~/modules/courses/server";
 
 const lessonParamsSchema = z.object({
   slug: z.string().min(1),
@@ -100,67 +107,6 @@ type ThreadComment = {
   author: CommentAuthor;
   replies: ThreadComment[];
 };
-
-function getCourseBySlug(slug: string) {
-  return db.select().from(courses).where(eq(courses.slug, slug)).get();
-}
-
-function getCourseWithDetails(id: number) {
-  const course = db
-    .select({
-      id: courses.id,
-      title: courses.title,
-      slug: courses.slug,
-      description: courses.description,
-      salesCopy: courses.salesCopy,
-      instructorId: courses.instructorId,
-      categoryId: courses.categoryId,
-      status: courses.status,
-      coverImageUrl: courses.coverImageUrl,
-      price: courses.price,
-      pppEnabled: courses.pppEnabled,
-      createdAt: courses.createdAt,
-      updatedAt: courses.updatedAt,
-      instructorName: users.name,
-      instructorAvatarUrl: users.avatarUrl,
-      instructorBio: users.bio,
-      categoryName: categories.name,
-    })
-    .from(courses)
-    .innerJoin(users, eq(courses.instructorId, users.id))
-    .innerJoin(categories, eq(courses.categoryId, categories.id))
-    .where(eq(courses.id, id))
-    .get();
-
-  if (!course) return null;
-
-  const courseModules = db
-    .select()
-    .from(modules)
-    .where(eq(modules.courseId, id))
-    .orderBy(modules.position)
-    .all();
-
-  const moduleIds = courseModules.map((m) => m.id);
-
-  const courseLessons =
-    moduleIds.length > 0
-      ? db
-          .select()
-          .from(lessons)
-          .where(or(...moduleIds.map((mid) => eq(lessons.moduleId, mid)))!)
-          .orderBy(lessons.position)
-          .all()
-      : [];
-
-  return {
-    ...course,
-    modules: courseModules.map((mod) => ({
-      ...mod,
-      lessons: courseLessons.filter((l) => l.moduleId === mod.id),
-    })),
-  };
-}
 
 function getLessonById(id: number) {
   return db.select().from(lessons).where(eq(lessons.id, id)).get();
@@ -214,33 +160,6 @@ function getLessonProgressForCourse(userId: number, courseId: number) {
       )
     )
     .all();
-}
-
-function markLessonComplete(userId: number, lessonId: number) {
-  const existing = getLessonProgress(userId, lessonId);
-
-  if (existing) {
-    return db
-      .update(lessonProgress)
-      .set({
-        status: LessonProgressStatus.Completed,
-        completedAt: new Date().toISOString(),
-      })
-      .where(eq(lessonProgress.id, existing.id))
-      .returning()
-      .get();
-  }
-
-  return db
-    .insert(lessonProgress)
-    .values({
-      userId,
-      lessonId,
-      status: LessonProgressStatus.Completed,
-      completedAt: new Date().toISOString(),
-    })
-    .returning()
-    .get();
 }
 
 function markLessonInProgress(userId: number, lessonId: number) {
@@ -676,7 +595,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     throw data("Lesson not found in this course", { status: 404 });
   }
 
-  const access = await getAccess(request, course.id);
+  const access = await getCourseAccess(request, course.id);
   const currentUserId = access.userId;
   const enrolled = access.enrolled;
   let lessonStatus: string | null = null;
@@ -715,10 +634,12 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     }
   }
 
-  // PPP Access Guard — resolved by getAccess, which treats a blocked user as
-  // having no access to the course's content at all.
-  const { pppBlocked, pppBlockedCountry, pppPurchaseCountry, canViewContent } =
-    access;
+  // PPP Access Guard — resolved by Course Access, which treats a blocked user
+  // as having no access to the course's content at all.
+  const { countryBlock, canViewContent } = access;
+  const pppBlocked = countryBlock !== null;
+  const pppBlockedCountry = countryBlock?.currentCountry ?? null;
+  const pppPurchaseCountry = countryBlock?.purchaseCountry ?? null;
 
   // Comments are confidential to the course: only people who can read the
   // lesson can read the discussion on it.
@@ -819,7 +740,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     pppPurchaseCountry,
     comments,
     canViewContent,
-    canModerate: access.isStaff,
+    canModerate: access.isCourseStaff,
     instructorName: instructor?.name ?? "your instructor",
   };
 }
@@ -832,10 +753,8 @@ export async function action({ params, request }: Route.ActionArgs) {
     throw data("Course not found", { status: 404 });
   }
 
-  const currentUserId = await getCurrentUserId(request);
-  if (!currentUserId) {
-    throw data("You must be logged in", { status: 401 });
-  }
+  // Every intent needs a signed-in user; this is the action's one 401.
+  const currentUserId = await requireUserId(request);
 
   const formData = await request.formData();
   const intent = formData.get("intent");
@@ -887,7 +806,7 @@ export async function action({ params, request }: Route.ActionArgs) {
       if (!existing || existing.lessonId !== lessonId) {
         throw data("Comment not found", { status: 404 });
       }
-      deleteComment(parsed.data.commentId, currentUserId, access.isStaff);
+      deleteComment(parsed.data.commentId, currentUserId, access.isCourseStaff);
       return { ok: true };
     } catch (error) {
       // Service validation failures are user-correctable; anything thrown as a
@@ -900,7 +819,7 @@ export async function action({ params, request }: Route.ActionArgs) {
   }
 
   if (intent === "mark-complete") {
-    markLessonComplete(currentUserId, lessonId);
+    await markLessonComplete({ userId: currentUserId, lessonId });
     return { success: true };
   }
 

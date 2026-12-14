@@ -11,77 +11,14 @@ import { Button } from "~/components/ui/button";
 import { Ticket, AlertCircle, CheckCircle2, Globe } from "lucide-react";
 import { data } from "react-router";
 import { db } from "~/db";
-import { isUserEnrolled } from "~/lib/access.server";
-import { notify } from "~/lib/notifications.server";
-import {
-  purchases,
-  coupons,
-  courses,
-  enrollments,
-  NotificationKind,
-} from "~/db/schema";
+import { isUserEnrolled } from "~/modules/course-access/server";
+import { claimTeamSeat } from "~/modules/enrollment/server";
+import { purchases, coupons } from "~/db/schema";
 import { eq } from "drizzle-orm";
-
-function getCourseById(id: number) {
-  return db.select().from(courses).where(eq(courses.id, id)).get();
-}
+import { getCourseById } from "~/modules/courses/server";
 
 function getCouponByCode(code: string) {
   return db.select().from(coupons).where(eq(coupons.code, code)).get();
-}
-
-type RedeemResult =
-  | { ok: true; enrollment: typeof enrollments.$inferSelect }
-  | { ok: false; error: string };
-
-function redeemCoupon(
-  code: string,
-  userId: number,
-  userCountry: string
-): RedeemResult {
-  const coupon = getCouponByCode(code);
-  if (!coupon) {
-    return { ok: false, error: "Coupon not found" };
-  }
-
-  if (coupon.redeemedByUserId !== null) {
-    return { ok: false, error: "Coupon has already been redeemed" };
-  }
-
-  if (isUserEnrolled(userId, coupon.courseId)) {
-    return { ok: false, error: "You are already enrolled in this course" };
-  }
-
-  const purchase = db
-    .select()
-    .from(purchases)
-    .where(eq(purchases.id, coupon.purchaseId))
-    .get();
-
-  if (purchase?.country && purchase.country !== userCountry) {
-    return {
-      ok: false,
-      error:
-        "This coupon can only be redeemed from the same country as the purchaser",
-    };
-  }
-
-  db.update(coupons)
-    .set({
-      redeemedByUserId: userId,
-      redeemedAt: new Date().toISOString(),
-    })
-    .where(eq(coupons.id, coupon.id))
-    .run();
-  notify(NotificationKind.SeatClaimed, coupon.id, userId);
-
-  const enrollment = db
-    .insert(enrollments)
-    .values({ userId, courseId: coupon.courseId })
-    .returning()
-    .get();
-
-  return { ok: true, enrollment };
 }
 
 const redeemParamsSchema = z.object({
@@ -162,10 +99,14 @@ export async function action({ params, request }: Route.ActionArgs) {
   }
 
   const userCountry = await resolveCountry(request);
-  const result = redeemCoupon(code, currentUserId, userCountry ?? "");
+  const result = claimTeamSeat({
+    code,
+    userId: currentUserId,
+    country: userCountry,
+  });
 
   if (!result.ok) {
-    return data({ error: result.error }, { status: 400 });
+    return data({ error: result.message }, { status: 400 });
   }
 
   const course = getCourseById(result.enrollment.courseId);

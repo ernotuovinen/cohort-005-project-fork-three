@@ -8,7 +8,7 @@ A course platform where learners buy courses, work through lessons, and can ask 
 
 **Admin**:
 A Cadence staff user with the admin role. Admins decide refund requests; instructors and learners do not.
-_Avoid_: The team, team member, staff, support, Platform Admin
+_Avoid_: The team, team member, staff (for Admin or Instructor together, say Course Staff), support, Platform Admin
 
 **Team Admin**:
 A learner who bought a Team Licence and hands out its seats. A Team Admin has no say over refund requests.
@@ -17,6 +17,10 @@ _Avoid_: Admin (on its own)
 **Instructor**:
 A user who builds and edits their own courses and sees the learners enrolled on them. An Instructor speaks for their own courses only.
 _Avoid_: Teacher, Author, Creator
+
+**Course Staff**:
+The people who speak for one course: any Admin, and that course's own Instructor. Replies from Course Staff count as answers, and Course Staff may always read the course's content.
+_Avoid_: Staff (on its own), Course Owner, Team
 
 ### Access
 
@@ -79,7 +83,7 @@ _Avoid_: Progress cap, completion threshold
 ### Messaging
 
 **Notification**:
-A stored message to one user about something another user did, such as a Decision on their refund request or a staff reply to their question. It stays until read and is never sent to the user who caused it.
+A stored message to one user about something another user did, such as a Decision on their refund request or a reply from Course Staff to their question. It stays until read and is never sent to the user who caused it.
 _Avoid_: Alert, message, inbox item, toast
 
 **Toast**:

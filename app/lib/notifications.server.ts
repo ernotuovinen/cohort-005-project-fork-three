@@ -16,7 +16,7 @@ import {
   TeamMemberRole,
   UserRole,
 } from "~/db/schema";
-import { isCourseStaff, isUserEnrolled } from "~/lib/access.server";
+import { isCourseStaff, isUserEnrolled } from "~/modules/course-access/server";
 import type { NotificationSummary } from "~/lib/notifications";
 
 // Notifications (see GLOSSARY.md): the only module that touches the
