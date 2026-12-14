@@ -1,9 +1,10 @@
 ## Verification checks
 
-Do these checks in this order before you report a change to `app/` as complete:
+Do these checks in this order before you report a change to `app/` as complete (`npm run check` runs all three):
 
 1. `npm run typecheck`
-2. `npm run test`
+2. `npm run lint:boundaries`
+3. `npm run test`
 
 ## When something breaks
 
@@ -11,6 +12,10 @@ Do these checks in this order before you report a change to `app/` as complete:
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | 401 "Select a user from the DevUI panel"        | No user in the session — switch users and country in the floating panel (`app/components/dev-ui.tsx`). |
 | `tsc` reports every `./+types/*` import missing | Typegen has not run. Use `npm run typecheck`, which runs `react-router typegen` first.                 |
+
+## Modules
+
+Folders in `app/modules` are deep modules: see [app/modules/README.md](./app/modules/README.md) before adding or importing one. Import a module only through its root files.
 
 ## Vocabulary
 

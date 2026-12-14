@@ -25,8 +25,10 @@ import { notify } from "~/lib/notifications.server";
 // decides whether to offer a refund, and the refund action, which accepts the
 // request, go through `getRefundEligibility` so they can never disagree.
 
-/** The Refund Window: how many days after a purchase a learner may ask for a refund. */
-export const REFUND_WINDOW_DAYS = 14;
+import { REFUND_WINDOW_DAYS } from "./refunds";
+
+// Re-exported so server code keeps one import for every refund rule.
+export { REFUND_WINDOW_DAYS };
 
 /** Once this much of the course has been watched, no refund is offered. */
 export const REFUND_WATCH_LIMIT_SECONDS = 2 * 60 * 60;
@@ -92,7 +94,9 @@ export function lastDayOfRefundWindow(purchasedAtIso: string): string {
  * Applies the refund rules to facts already loaded from the database. Pure,
  * so the rules can be unit tested without a database.
  */
-export function evaluateRefundEligibility(facts: RefundFacts): RefundEligibility {
+export function evaluateRefundEligibility(
+  facts: RefundFacts
+): RefundEligibility {
   const { purchase } = facts;
 
   if (!purchase) return { eligible: false, reason: "no-purchase" };
@@ -155,9 +159,7 @@ export type Decision =
 export const DECLINE_REASON_MAX_LENGTH = 500;
 
 export type DecisionRefusalReason =
-  | "already-decided"
-  | "decline-reason-missing"
-  | "decline-reason-too-long";
+  "already-decided" | "decline-reason-missing" | "decline-reason-too-long";
 
 /** What a Decision writes onto the Refund Request. */
 export type DecisionFields = {
@@ -259,7 +261,10 @@ export function applyRefundDecision(
     .update(refunds)
     .set(result.fields)
     .where(
-      and(eq(refunds.id, refundRequestId), eq(refunds.status, RefundStatus.Open))
+      and(
+        eq(refunds.id, refundRequestId),
+        eq(refunds.status, RefundStatus.Open)
+      )
     )
     .returning({ id: refunds.id })
     .all();
@@ -465,7 +470,9 @@ function isClaimedTeamSeat(purchaseId: number): boolean {
   const claimed = db
     .select({ id: coupons.id })
     .from(coupons)
-    .where(and(eq(coupons.purchaseId, purchaseId), isNotNull(coupons.redeemedAt)))
+    .where(
+      and(eq(coupons.purchaseId, purchaseId), isNotNull(coupons.redeemedAt))
+    )
     .get();
 
   return Boolean(claimed);

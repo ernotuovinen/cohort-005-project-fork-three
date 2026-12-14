@@ -1,10 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { createTestDb, seedBaseData } from "~/test/setup";
 import * as schema from "~/db/schema";
-import {
-  getInstructorAnalytics,
-  type AnalyticsRequest,
-} from "./instructor-analytics.server";
+import { getInstructorAnalytics, type AnalyticsRequest } from "../server";
 
 // Every test pins the clock here. Local time, like the refund rules, because
 // the refund window is counted in the learner's calendar days.

@@ -2,7 +2,6 @@ import { Link, isRouteErrorResponse, useSearchParams } from "react-router";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { Route } from "./+types/instructor.analytics";
 import { requireInstructorOrAdmin } from "~/lib/access.server";
-import { db } from "~/db";
 import {
   ANALYTICS_RANGES,
   PLATFORM_FEE_PERCENT,
@@ -11,7 +10,7 @@ import {
   parseAnalyticsRange,
 } from "~/lib/analytics";
 import { countryName } from "~/lib/ppp";
-import { REFUND_WINDOW_DAYS } from "~/lib/refunds.server";
+import { REFUND_WINDOW_DAYS } from "~/lib/refunds";
 import {
   getInstructorAnalytics,
   type AnalyticsTab,
@@ -22,7 +21,7 @@ import {
   type QuizPassRate,
   type RefundExposure,
   type RevenueSeries,
-} from "~/lib/instructor-analytics.server";
+} from "~/modules/instructor-analytics/server";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent } from "~/components/ui/card";
 import {
@@ -75,18 +74,15 @@ function parseId(value: string | null): number | null {
 export async function loader({ request, url }: Route.LoaderArgs) {
   const { userId, isAdmin } = await requireInstructorOrAdmin(request);
 
-  // The loader is the composition root: it owns the HTTP and clock concerns,
-  // and everything the page reports is gathered behind one call.
-  return getInstructorAnalytics(
-    {
-      viewer: { userId, isAdmin },
-      range: parseAnalyticsRange(url.searchParams.get("range")),
-      tab: url.searchParams.get("tab") === "course" ? "course" : "overview",
-      requestedInstructorId: parseId(url.searchParams.get("instructor")),
-      requestedCourseId: parseId(url.searchParams.get("course")),
-    },
-    { db, now: new Date() }
-  );
+  // The loader owns the HTTP concerns, nothing else: the module supplies its
+  // own database and clock, and everything the page reports comes from it.
+  return getInstructorAnalytics({
+    viewer: { userId, isAdmin },
+    range: parseAnalyticsRange(url.searchParams.get("range")),
+    tab: url.searchParams.get("tab") === "course" ? "course" : "overview",
+    requestedInstructorId: parseId(url.searchParams.get("instructor")),
+    requestedCourseId: parseId(url.searchParams.get("course")),
+  });
 }
 function MoneyCard({
   label,

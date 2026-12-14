@@ -37,11 +37,10 @@ import { getDiscountForCountry } from "~/lib/ppp";
 import { calendarDay, lastDayOfRefundWindow } from "~/lib/refunds.server";
 
 // ─── Instructor Analytics ───
-// Everything the analytics page reports, gathered behind one call. The route
-// loader authenticates, parses the URL and reads the clock; this module does
-// the rest. Both things the figures depend on that a test must control, the
-// database and the current moment, arrive as `AnalyticsDeps`, so the page
-// can be exercised against an in-memory database at a chosen date.
+// Everything the analytics page reports, gathered behind one call. The entry
+// point in ../server.ts supplies the live database and clock; here both
+// arrive as `AnalyticsDeps`, so the page can be exercised against an
+// in-memory database at a chosen date.
 
 /** "course" is the second tab; anything else falls back to the overview. */
 export type AnalyticsTab = "overview" | "course";
@@ -66,7 +65,7 @@ export type AnalyticsDeps = {
   now: Date;
 };
 
-export type InstructorAnalytics = ReturnType<typeof getInstructorAnalytics>;
+export type InstructorAnalytics = ReturnType<typeof gatherInstructorAnalytics>;
 
 export type RevenueSummary = {
   grossCents: number;
@@ -808,7 +807,7 @@ export type RefundExposure = {
   courses: ExposedCourse[];
 };
 
-export function getInstructorAnalytics(
+export function gatherInstructorAnalytics(
   {
     viewer,
     range,
