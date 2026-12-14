@@ -19,6 +19,16 @@ describe("assertDevelopment", () => {
     }
   });
 
+  it("throws a 404 Response when NODE_ENV is not set", () => {
+    delete process.env.NODE_ENV;
+    expect(() => assertDevelopment()).toThrow();
+  });
+
+  it("does not throw under the test runner", () => {
+    process.env.NODE_ENV = "test";
+    expect(() => assertDevelopment()).not.toThrow();
+  });
+
   it("does not throw in development", () => {
     process.env.NODE_ENV = "development";
     expect(() => assertDevelopment()).not.toThrow();

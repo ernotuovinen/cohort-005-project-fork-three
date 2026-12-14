@@ -293,11 +293,11 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     throw data("Invalid lesson ID.", { status: 400 });
   }
 
-  // Resolve the lesson's course before the access check, so a lesson from
-  // another course is a 404 rather than a 403.
-  const { lesson, module: mod } = findLessonInCourse(lessonId, courseId);
-
   await requireCourseStaff(request, courseId);
+
+  // The course id comes from the URL; the lesson must belong to it, so a
+  // lesson from another course is a 404 rather than a 403.
+  const { lesson, module: mod } = findLessonInCourse(lessonId, courseId);
 
   const course = getCourseById(courseId);
   if (!course) {
@@ -318,9 +318,8 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 export async function action({ params, request }: Route.ActionArgs) {
   const { courseId, lessonId } = parseParams(params, quizParamsSchema);
 
-  findLessonInCourse(lessonId, courseId);
-
   await requireCourseStaff(request, courseId);
+  findLessonInCourse(lessonId, courseId);
 
   const formData = await request.formData();
   const parsed = parseFormData(formData, quizActionSchema);

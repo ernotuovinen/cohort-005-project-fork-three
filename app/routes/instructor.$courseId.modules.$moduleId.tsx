@@ -56,8 +56,10 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   const { courseId, moduleId } = parsed.data;
 
-  // Resolve the module's course before the access check, so a module from
-  // another course is a 404 rather than a 403.
+  await requireCourseStaff(request, courseId);
+
+  // The course id comes from the URL; the module must belong to it, so a
+  // module from another course is a 404 rather than a 403.
   const moduleWithLessons = getModuleWithLessons(moduleId);
   if (!moduleWithLessons) {
     throw data("Module not found.", { status: 404 });
@@ -66,8 +68,6 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   if (moduleWithLessons.courseId !== courseId) {
     throw data("Module not found in this course.", { status: 404 });
   }
-
-  await requireCourseStaff(request, courseId);
 
   const courseWithDetails = getCourseWithDetails(courseId);
   if (!courseWithDetails) {
