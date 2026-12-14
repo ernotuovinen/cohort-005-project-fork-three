@@ -59,6 +59,7 @@ import { data, isRouteErrorResponse } from "react-router";
 import { z } from "zod";
 import { COUNTRIES } from "~/lib/ppp";
 import { parseFormData, parseParams } from "~/lib/validation";
+import { markLessonComplete } from "~/modules/lesson-completion/server";
 
 const lessonParamsSchema = z.object({
   slug: z.string().min(1),
@@ -217,33 +218,6 @@ function getLessonProgressForCourse(userId: number, courseId: number) {
       )
     )
     .all();
-}
-
-function markLessonComplete(userId: number, lessonId: number) {
-  const existing = getLessonProgress(userId, lessonId);
-
-  if (existing) {
-    return db
-      .update(lessonProgress)
-      .set({
-        status: LessonProgressStatus.Completed,
-        completedAt: new Date().toISOString(),
-      })
-      .where(eq(lessonProgress.id, existing.id))
-      .returning()
-      .get();
-  }
-
-  return db
-    .insert(lessonProgress)
-    .values({
-      userId,
-      lessonId,
-      status: LessonProgressStatus.Completed,
-      completedAt: new Date().toISOString(),
-    })
-    .returning()
-    .get();
 }
 
 function markLessonInProgress(userId: number, lessonId: number) {
@@ -903,7 +877,7 @@ export async function action({ params, request }: Route.ActionArgs) {
   }
 
   if (intent === "mark-complete") {
-    markLessonComplete(currentUserId, lessonId);
+    await markLessonComplete({ userId: currentUserId, lessonId });
     return { success: true };
   }
 
