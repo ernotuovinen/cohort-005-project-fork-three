@@ -157,9 +157,9 @@ describe("markLessonComplete", () => {
   it("refuses an unknown lesson with 404", async () => {
     enroll(base.user.id);
 
-    expect(await thrownStatus(() => complete(base.user.id, UNKNOWN_LESSON))).toBe(
-      404
-    );
+    expect(
+      await thrownStatus(() => complete(base.user.id, UNKNOWN_LESSON))
+    ).toBe(404);
     expect(progressRows(base.user.id)).toHaveLength(0);
   });
 });

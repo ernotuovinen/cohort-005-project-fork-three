@@ -22,7 +22,12 @@ export type LessonCompletionDeps = {
 };
 
 /** The event types the video player sends. Anything else is refused. */
-export const WATCH_EVENT_TYPES = ["play", "pause", "ended", "progress"] as const;
+export const WATCH_EVENT_TYPES = [
+  "play",
+  "pause",
+  "ended",
+  "progress",
+] as const;
 
 export type WatchEventType = (typeof WATCH_EVENT_TYPES)[number];
 

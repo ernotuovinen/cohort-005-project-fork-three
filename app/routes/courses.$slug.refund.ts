@@ -148,9 +148,7 @@ export async function action({ params, request }: Route.ActionArgs) {
     amount: eligibility.offer.amount,
   });
 
-  console.log(
-    `[email] to=${email.to} subject=${email.subject}\n${email.body}`
-  );
+  console.log(`[email] to=${email.to} subject=${email.subject}\n${email.body}`);
 
   return redirect("/settings");
 }

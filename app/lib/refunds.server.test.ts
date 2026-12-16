@@ -48,9 +48,10 @@ describe("evaluateRefundEligibility", () => {
   });
 
   it("refuses when a refund request is already open", () => {
-    expect(
-      evaluateRefundEligibility(facts({ hasOpenRequest: true }))
-    ).toEqual({ eligible: false, reason: "request-already-open" });
+    expect(evaluateRefundEligibility(facts({ hasOpenRequest: true }))).toEqual({
+      eligible: false,
+      reason: "request-already-open",
+    });
   });
 
   it("refuses when the purchase was already refunded", () => {
@@ -120,9 +121,7 @@ describe("evaluateRefundEligibility", () => {
 
 describe("lastDayOfRefundWindow", () => {
   it("is fourteen days after the purchase day", () => {
-    expect(lastDayOfRefundWindow(purchasedAt.toISOString())).toBe(
-      "2026-01-24"
-    );
+    expect(lastDayOfRefundWindow(purchasedAt.toISOString())).toBe("2026-01-24");
   });
 });
 
@@ -148,7 +147,11 @@ describe("decideRefundRequest", () => {
     expect(
       decideRefundRequest(
         { status: RefundStatus.Open },
-        { outcome: "decline", decidedByUserId: 7, reason: "Most of the course was watched." },
+        {
+          outcome: "decline",
+          decidedByUserId: 7,
+          reason: "Most of the course was watched.",
+        },
         now
       )
     ).toEqual({
