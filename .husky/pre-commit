@@ -6,7 +6,7 @@
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
-checks="format:check lint:file-size typecheck:fast lint:boundaries test"
+checks="format:check lint:file-size lint:oxlint typecheck:fast lint:boundaries test"
 
 for check in $checks; do
   (npm run --silent "$check" >"$logs/$check.log" 2>&1; echo $? >"$logs/$check.status") &

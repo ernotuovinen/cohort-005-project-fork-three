@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Only the repo's own rules for now. The wider rule set is planned in the
+  // automated-checks gist.
+  "categories": { "correctness": "off" },
+  "ignorePatterns": ["drizzle/**", ".agents/**", ".claude/**", "build/**"],
+  "jsPlugins": ["./lint/plugin.ts"],
+  "rules": {
+    "cadence/no-dynamic-sql-raw": "error"
+  },
+  "overrides": [
+    {
+      // Oxlint loads a plugin through its default export.
+      "files": ["lint/plugin.ts"],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    }
+  ]
+}

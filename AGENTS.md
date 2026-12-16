@@ -1,12 +1,13 @@
 ## Verification checks
 
-Do these checks in this order before you report a change to `app/` as complete (`npm run check` runs all five; the pre-commit hook runs it too):
+Do these checks in this order before you report a change to `app/` as complete (`npm run check` runs all six; the pre-commit hook runs it too):
 
 1. `npm run format:check` (fix with `npx prettier --write .`)
 2. `npm run lint:file-size`
-3. `npm run typecheck`
-4. `npm run lint:boundaries`
-5. `npm run test`
+3. `npm run lint:oxlint` (the repo's own rules are in `lint/`)
+4. `npm run typecheck`
+5. `npm run lint:boundaries`
+6. `npm run test`
 
 ## When something breaks
 
