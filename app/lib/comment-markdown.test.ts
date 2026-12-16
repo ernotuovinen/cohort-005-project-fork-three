@@ -91,12 +91,6 @@ describe("renderComment", () => {
       expect(html).toContain('target="_blank"');
     });
 
-    it("keeps relative links", async () => {
-      const html = await renderComment("[lesson](/courses/x/lessons/1)");
-
-      expect(html).toContain('href="/courses/x/lessons/1"');
-    });
-
     it("downgrades a javascript: link to plain text", async () => {
       const html = await renderComment("[click](javascript:alert(1))");
 

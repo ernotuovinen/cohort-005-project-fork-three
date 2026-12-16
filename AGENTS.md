@@ -8,6 +8,7 @@ Do these checks in this order before you report a change to `app/` as complete (
 4. `npm run typecheck`
 5. `npm run lint:boundaries`
 6. `npm run test`
+7. `npm run test:mutation`, after the six above pass. It is too slow for `check` and the hook.
 
 ## When something breaks
 
