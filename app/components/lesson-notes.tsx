@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { toast } from "sonner";
 import { NotebookPen, Pencil, Trash2 } from "lucide-react";
@@ -13,30 +13,45 @@ export type LessonNoteView = {
   updatedAt: string;
 };
 
+// The forms unmount as soon as the loader revalidates (a first save swaps the
+// form for the saved note; a delete removes the saved note), so their fetchers
+// are keyed and watched from LessonNotes, which stays mounted.
+const SAVE_NOTE_FETCHER = "lesson-note-save";
+const DELETE_NOTE_FETCHER = "lesson-note-delete";
+
+/** Runs onSuccess once each time the fetcher settles with `{ ok: true }`. */
+function useFetcherSuccess(
+  fetcher: { state: string; data?: { ok?: boolean } },
+  onSuccess: () => void
+) {
+  const wasBusy = useRef(false);
+  const latestOnSuccess = useRef(onSuccess);
+  latestOnSuccess.current = onSuccess;
+  useEffect(() => {
+    if (fetcher.state !== "idle") {
+      wasBusy.current = true;
+      return;
+    }
+    if (wasBusy.current && fetcher.data?.ok) latestOnSuccess.current();
+    wasBusy.current = false;
+  }, [fetcher.state, fetcher.data]);
+}
+
 function NoteForm({
   defaultValue,
-  onDone,
   onCancel,
 }: {
   defaultValue: string;
-  onDone: () => void;
   onCancel?: () => void;
 }) {
-  const fetcher = useFetcher<{ ok?: boolean }>();
+  const fetcher = useFetcher<{ ok?: boolean }>({ key: SAVE_NOTE_FETCHER });
   const [body, setBody] = useState(defaultValue);
   const saving = fetcher.state !== "idle";
 
-  useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data?.ok) {
-      toast.success("Note saved");
-      onDone();
-    }
-    // onDone is recreated each render by the caller; depending on it would loop.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetcher.state, fetcher.data]);
-
-  const tooLong = body.length > MAX_NOTE_LENGTH;
-  const empty = body.trim().length === 0;
+  // The server stores the trimmed body, so the limit applies to that.
+  const length = body.trim().length;
+  const tooLong = length > MAX_NOTE_LENGTH;
+  const empty = length === 0;
 
   return (
     <fetcher.Form method="post" className="space-y-2">
@@ -64,7 +79,7 @@ function NoteForm({
             tooLong ? "text-destructive" : "text-muted-foreground"
           )}
         >
-          {body.length} / {MAX_NOTE_LENGTH}
+          {length} / {MAX_NOTE_LENGTH}
         </span>
       </div>
       <p className="text-xs text-muted-foreground">
@@ -81,13 +96,9 @@ function SavedNote({
   note: LessonNoteView;
   onEdit: () => void;
 }) {
-  const deleteFetcher = useFetcher<{ ok?: boolean }>();
-
-  useEffect(() => {
-    if (deleteFetcher.state === "idle" && deleteFetcher.data?.ok) {
-      toast.success("Note deleted");
-    }
-  }, [deleteFetcher.state, deleteFetcher.data]);
+  const deleteFetcher = useFetcher<{ ok?: boolean }>({
+    key: DELETE_NOTE_FETCHER,
+  });
 
   return (
     <div>
@@ -125,6 +136,16 @@ function SavedNote({
 /** The signed-in user's private note on the lesson: write, edit, delete. */
 export function LessonNotes({ note }: { note: LessonNoteView | null }) {
   const [editing, setEditing] = useState(false);
+  const saveFetcher = useFetcher<{ ok?: boolean }>({ key: SAVE_NOTE_FETCHER });
+  const deleteFetcher = useFetcher<{ ok?: boolean }>({
+    key: DELETE_NOTE_FETCHER,
+  });
+
+  useFetcherSuccess(saveFetcher, () => {
+    toast.success("Note saved");
+    setEditing(false);
+  });
+  useFetcherSuccess(deleteFetcher, () => toast.success("Note deleted"));
 
   return (
     <Card className="mb-8">
@@ -138,7 +159,6 @@ export function LessonNotes({ note }: { note: LessonNoteView | null }) {
         ) : (
           <NoteForm
             defaultValue={note?.body ?? ""}
-            onDone={() => setEditing(false)}
             onCancel={note ? () => setEditing(false) : undefined}
           />
         )}
