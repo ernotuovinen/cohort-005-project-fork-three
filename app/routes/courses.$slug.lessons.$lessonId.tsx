@@ -1159,7 +1159,10 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
           )}
 
           {/* Your notes — private to the signed-in user */}
-          {canViewContent && currentUserId && <LessonNotes note={note} />}
+          {canViewContent && currentUserId && (
+            // Keyed so unsaved text never carries over to another lesson.
+            <LessonNotes key={lesson.id} note={note} />
+          )}
 
           {/* Questions & Discussion — confidential to people with access */}
           {canViewContent && (
