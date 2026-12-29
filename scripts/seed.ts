@@ -67,6 +67,7 @@ async function seed() {
   // Drop and recreate tables for a clean seed
   sqlite.exec(`
     DROP TABLE IF EXISTS notifications;
+    DROP TABLE IF EXISTS lesson_notes;
     DROP TABLE IF EXISTS comments;
     DROP TABLE IF EXISTS course_ratings;
     DROP TABLE IF EXISTS video_watch_events;
@@ -2842,6 +2843,15 @@ This course is still in draft while the cluster examples are rewritten against t
       },
     ])
     .run();
+  db.insert(schema.lessonNotes)
+    .values({
+      userId: liam.id,
+      lessonId: course1LessonIds[0],
+      body: "Rewatch the setup part before starting the exercises.",
+      createdAt: daysAgo(8),
+      updatedAt: daysAgo(8),
+    })
+    .run();
   db.insert(schema.courseRatings)
     .values({
       userId: liam.id,
@@ -3072,6 +3082,7 @@ This course is still in draft while the cluster examples are rewritten against t
   console.log(`  Enrollments: ${countRows(schema.enrollments)}`);
   console.log(`  Course ratings: ${countRows(schema.courseRatings)}`);
   console.log(`  Lesson comments: ${countRows(schema.comments)}`);
+  console.log(`  Lesson notes: ${countRows(schema.lessonNotes)}`);
   console.log(
     `  Lesson progress: ${countRows(schema.lessonProgress)} (${countRows(schema.lessonProgress, eq(schema.lessonProgress.status, LessonProgressStatus.Completed))} completed)`
   );

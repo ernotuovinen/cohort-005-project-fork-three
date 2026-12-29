@@ -60,6 +60,13 @@ import { COUNTRIES } from "~/lib/ppp";
 import { parseFormData, parseParams } from "~/lib/validation";
 import { markLessonComplete } from "~/modules/lesson-completion/server";
 import {
+  deleteLessonNote,
+  getLessonNote,
+  liveLessonNotesDeps,
+  saveLessonNote,
+} from "~/modules/lesson-notes/server";
+import { LessonNotes } from "~/components/lesson-notes";
+import {
   getCourseBySlug,
   getCourseWithDetails,
 } from "~/modules/courses/server";
@@ -82,6 +89,11 @@ const createCommentSchema = z.object({
 const editCommentSchema = z.object({
   intent: z.literal("edit-comment"),
   commentId: z.coerce.number().int(),
+  body: z.string(),
+});
+
+const saveNoteSchema = z.object({
+  intent: z.literal("save-note"),
   body: z.string(),
 });
 
@@ -648,6 +660,15 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     ? await renderThread(getLessonThread(lessonId))
     : [];
 
+  // A note is private to its author, so only the signed-in user's own.
+  const note =
+    canViewContent && currentUserId
+      ? await getLessonNote(
+          { userId: currentUserId, lessonId },
+          liveLessonNotesDeps(request)
+        )
+      : null;
+
   // Render lesson content from Markdown to HTML server-side
   const contentHtml = lesson.content
     ? await renderMarkdown(lesson.content)
@@ -739,6 +760,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     pppBlockedCountry,
     pppPurchaseCountry,
     comments,
+    note: note && { body: note.body, updatedAt: note.updatedAt },
     canViewContent,
     canModerate: access.isCourseStaff,
     instructorName: instructor?.name ?? "your instructor",
@@ -816,6 +838,27 @@ export async function action({ params, request }: Route.ActionArgs) {
       }
       throw error;
     }
+  }
+
+  // Lesson Notes checks the lesson and the user's access itself.
+  if (intent === "save-note") {
+    const parsed = parseFormData(formData, saveNoteSchema);
+    if (!parsed.success) {
+      throw data("Enter a note before saving.", { status: 400 });
+    }
+    await saveLessonNote(
+      { userId: currentUserId, lessonId, body: parsed.data.body },
+      liveLessonNotesDeps(request)
+    );
+    return { ok: true };
+  }
+
+  if (intent === "delete-note") {
+    await deleteLessonNote(
+      { userId: currentUserId, lessonId },
+      liveLessonNotesDeps(request)
+    );
+    return { ok: true };
   }
 
   if (intent === "mark-complete") {
@@ -901,6 +944,7 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
     pppBlockedCountry,
     pppPurchaseCountry,
     comments,
+    note,
     canViewContent,
     canModerate,
     instructorName,
@@ -1112,6 +1156,12 @@ export default function LessonViewer({ loaderData }: Route.ComponentProps) {
                 </fetcher.Form>
               )}
             </div>
+          )}
+
+          {/* Your notes — private to the signed-in user */}
+          {canViewContent && currentUserId && (
+            // Keyed so unsaved text never carries over to another lesson.
+            <LessonNotes key={lesson.id} note={note} />
           )}
 
           {/* Questions & Discussion — confidential to people with access */}
