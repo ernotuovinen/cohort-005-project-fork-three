@@ -85,6 +85,13 @@
       "when": 1795933958584,
       "tag": "0011_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798527853281,
+      "tag": "0012_lesson_notes",
+      "breakpoints": true
     }
   ]
 }

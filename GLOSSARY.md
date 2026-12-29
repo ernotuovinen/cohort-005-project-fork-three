@@ -82,6 +82,10 @@ _Avoid_: Progress cap, completion threshold
 
 ### Messaging
 
+**Note**:
+A learner's own private text on one lesson, shown under the heading "Your notes". Each user has at most one note per lesson; saving again replaces it. Only its author can read, edit or delete it; Course Staff cannot see it. A note is not a comment.
+_Avoid_: Annotation, bookmark, journal, private comment
+
 **Notification**:
 A stored message to one user about something another user did, such as a Decision on their refund request or a reply from Course Staff to their question. It stays until read and is never sent to the user who caused it.
 _Avoid_: Alert, message, inbox item, toast

@@ -414,3 +414,32 @@ export const notifications = sqliteTable(
     ),
   ]
 );
+
+// A learner's private Note on one lesson (see GLOSSARY.md). One per user per
+// lesson: saving again replaces the body. Owned by app/modules/lesson-notes.
+export const lessonNotes = sqliteTable(
+  "lesson_notes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    lessonId: integer("lesson_id")
+      .notNull()
+      .references(() => lessons.id),
+    // Plain text, 1–5000 chars after trimming. Enforced on write.
+    body: text("body").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+    updatedAt: text("updated_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (table) => [
+    uniqueIndex("lesson_notes_user_lesson_unique").on(
+      table.userId,
+      table.lessonId
+    ),
+  ]
+);
