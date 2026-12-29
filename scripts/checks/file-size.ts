@@ -6,6 +6,8 @@ const IGNORED = [
   /^skills-lock\.json$/,
   /^drizzle\//,
   /^\.agents\//,
+  // GitHub reads each workflow as one file, so it cannot be split.
+  /^\.github\/workflows\/[^/]+\.yml$/,
   /\.(db|db-shm|db-wal|png|jpe?g|gif|ico|webp|woff2?|ttf|otf)$/,
 ];
 

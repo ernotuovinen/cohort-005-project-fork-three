@@ -62,4 +62,18 @@ describe("checkFileSizes", () => {
 
     expect(report.oversized).toEqual([]);
   });
+
+  it("ignores GitHub workflow files, but not other files under .github", () => {
+    const report = checkFileSizes(
+      [
+        { path: ".github/workflows/agent.yml", bytes: overLimitBytes },
+        { path: ".github/notes.md", bytes: overLimitBytes },
+      ],
+      []
+    );
+
+    expect(report.oversized.map((file) => file.path)).toEqual([
+      ".github/notes.md",
+    ]);
+  });
 });
