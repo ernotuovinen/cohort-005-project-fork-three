@@ -5,8 +5,8 @@ import { parseFormData } from "~/lib/validation";
 export const REFUND_REASON_MIN_LENGTH = 10;
 export const REFUND_REASON_MAX_LENGTH = 1000;
 
-export const REFUND_REASON_TOO_SHORT = `Please write at least ${REFUND_REASON_MIN_LENGTH} characters about why you want a refund.`;
-export const REFUND_REASON_TOO_LONG = `Please keep your reason to ${REFUND_REASON_MAX_LENGTH} characters or fewer.`;
+const REFUND_REASON_TOO_SHORT = `Please write at least ${REFUND_REASON_MIN_LENGTH} characters about why you want a refund.`;
+const REFUND_REASON_TOO_LONG = `Please keep your reason to ${REFUND_REASON_MAX_LENGTH} characters or fewer.`;
 
 const refundReasonSchema = z.object({
   reason: z
