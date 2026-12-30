@@ -23,3 +23,11 @@ const refundReasonSchema = z.object({
 export function parseRefundReason(formData: FormData) {
   return parseFormData(formData, refundReasonSchema);
 }
+
+/**
+ * How many more characters a reason needs before it can be sent, 0 once it is
+ * long enough. Counts the trimmed reason, as `parseRefundReason` does.
+ */
+export function refundReasonCharactersLeft(reason: string) {
+  return Math.max(0, REFUND_REASON_MIN_LENGTH - reason.trim().length);
+}

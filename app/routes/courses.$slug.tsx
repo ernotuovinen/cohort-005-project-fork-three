@@ -37,12 +37,9 @@ import {
   Users,
 } from "lucide-react";
 import { CourseImage } from "~/components/course-image";
+import { RefundReasonField } from "~/components/refund-reason-field";
 import { UserAvatar } from "~/components/user-avatar";
 import { Textarea } from "~/components/ui/textarea";
-import {
-  REFUND_REASON_MAX_LENGTH,
-  REFUND_REASON_MIN_LENGTH,
-} from "~/modules/refund-requests";
 import { data, isRouteErrorResponse } from "react-router";
 import { formatDuration, formatPrice } from "~/lib/utils";
 import { renderMarkdown } from "~/lib/markdown.server";
@@ -816,18 +813,7 @@ function RequestRefund({ slug, amount }: { slug: string; amount: number }) {
         action={`/courses/${slug}/refund`}
         className="space-y-2"
       >
-        <Textarea
-          name="reason"
-          rows={3}
-          required
-          minLength={REFUND_REASON_MIN_LENGTH}
-          maxLength={REFUND_REASON_MAX_LENGTH}
-          aria-describedby="refund-reason-hint"
-          placeholder="What went wrong?"
-        />
-        <p id="refund-reason-hint" className="text-xs text-muted-foreground">
-          At least {REFUND_REASON_MIN_LENGTH} characters.
-        </p>
+        <RefundReasonField />
         <div className="flex gap-2">
           <Button type="submit" size="sm" disabled={isSubmitting}>
             {isSubmitting ? "Sending..." : "Request refund"}

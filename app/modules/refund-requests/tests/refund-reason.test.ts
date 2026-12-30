@@ -3,6 +3,7 @@ import {
   parseRefundReason,
   REFUND_REASON_MAX_LENGTH,
   REFUND_REASON_MIN_LENGTH,
+  refundReasonCharactersLeft,
 } from "../index";
 
 function form(reason: string) {
@@ -52,5 +53,22 @@ describe("parseRefundReason", () => {
         reason: "Please keep your reason to 1000 characters or fewer.",
       },
     });
+  });
+});
+
+describe("refundReasonCharactersLeft", () => {
+  it.each([
+    ["", 10],
+    ["bad", 7],
+    ["123456789", 1],
+    ["0123456789", 0],
+    ["01234567890", 0],
+  ])("%j needs %i more", (reason, left) => {
+    expect(refundReasonCharactersLeft(reason)).toBe(left);
+  });
+
+  it("does not count padding, so it agrees with the parser", () => {
+    expect(refundReasonCharactersLeft("         x")).toBe(9);
+    expect(refundReasonCharactersLeft("  0123456789  ")).toBe(0);
   });
 });
