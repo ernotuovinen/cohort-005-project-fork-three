@@ -37,6 +37,7 @@ import {
   Users,
 } from "lucide-react";
 import { CourseImage } from "~/components/course-image";
+import { RefundReasonField } from "~/components/refund-reason-field";
 import { UserAvatar } from "~/components/user-avatar";
 import { Textarea } from "~/components/ui/textarea";
 import { data, isRouteErrorResponse } from "react-router";
@@ -812,12 +813,7 @@ function RequestRefund({ slug, amount }: { slug: string; amount: number }) {
         action={`/courses/${slug}/refund`}
         className="space-y-2"
       >
-        <Textarea
-          name="reason"
-          rows={3}
-          required
-          placeholder="What went wrong?"
-        />
+        <RefundReasonField />
         <div className="flex gap-2">
           <Button type="submit" size="sm" disabled={isSubmitting}>
             {isSubmitting ? "Sending..." : "Request refund"}

@@ -5,7 +5,7 @@ import { getCurrentUserId } from "~/lib/session";
 import { db } from "~/db";
 import { refunds, users, NotificationKind, RefundStatus } from "~/db/schema";
 import { eq } from "drizzle-orm";
-import { parseFormData, parseParams } from "~/lib/validation";
+import { parseParams } from "~/lib/validation";
 import { formatPrice } from "~/lib/utils";
 import {
   getRefundEligibility,
@@ -14,17 +14,10 @@ import {
 } from "~/lib/refunds.server";
 import { notify } from "~/lib/notifications.server";
 import { getCourseBySlug } from "~/modules/courses/server";
+import { parseRefundReason } from "~/modules/refund-requests";
 
 const refundParamsSchema = z.object({
   slug: z.string().min(1),
-});
-
-const refundActionSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(10, "Tell us a little more about why you want a refund.")
-    .max(1000, "Please keep your reason under 1000 characters."),
 });
 
 /**
@@ -123,7 +116,7 @@ export async function action({ params, request }: Route.ActionArgs) {
   }
 
   const formData = await request.formData();
-  const parsed = parseFormData(formData, refundActionSchema);
+  const parsed = parseRefundReason(formData);
 
   if (!parsed.success) {
     return data({ errors: parsed.errors }, { status: 400 });
