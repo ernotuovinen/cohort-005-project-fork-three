@@ -18,6 +18,10 @@ const config = {
     // and Stryker then concludes that the project has no tests. Set this
     // option to false, so that the runner starts the full suite instead.
     related: false,
+    // Start the tests in child processes. With the default, "threads", Node
+    // can crash with a SIGSEGV when it shuts down a worker thread, and
+    // Stryker then stops with "Something went wrong in the initial test run".
+    pool: "forks",
   },
   // "json" writes the report to `reports/mutation/mutation.json`. This is the
   // same data as the HTML report, but an agent or `jq` can read it directly.
