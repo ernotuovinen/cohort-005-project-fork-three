@@ -26,7 +26,7 @@ export function LandingFooter({
           <ul className="mt-3 space-y-2">
             <li>
               <Link to="/courses" className={linkClass}>
-                Browse courses
+                Browse Courses
               </Link>
             </li>
             {signedIn && (
@@ -51,12 +51,12 @@ export function LandingFooter({
               <>
                 <li>
                   <Link to="/login" className={linkClass}>
-                    Log in
+                    Log In
                   </Link>
                 </li>
                 <li>
                   <Link to="/signup" className={linkClass}>
-                    Sign up
+                    Sign Up
                   </Link>
                 </li>
               </>
