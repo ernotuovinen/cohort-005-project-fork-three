@@ -23,8 +23,9 @@ export function getLandingStats(deps: LandingDeps = { db }) {
 export type LandingStats = ReturnType<typeof getLandingStats>;
 
 /**
- * The published courses with the most active Enrollments, newest first among
- * equals, each with its Instructor, category, Enrollment and lesson counts.
+ * The published courses with the most learners holding an active Enrollment,
+ * newest first among equals, each with its Instructor, category, learner and
+ * lesson counts.
  */
 export function getFeaturedCourses(limit = 3, deps: LandingDeps = { db }) {
   return listPopularCourses(limit, deps);

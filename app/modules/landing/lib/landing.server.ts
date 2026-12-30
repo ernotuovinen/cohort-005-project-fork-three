@@ -56,8 +56,10 @@ export function countLandingStats({ db }: LandingDeps) {
   };
 }
 
-const activeEnrollmentCount = sql<number>`(
-  select count(*) from ${enrollments}
+// Distinct learners, not Enrollments: one learner can hold more than one
+// active Enrollment on a course (a purchase and a team seat).
+const activeLearnerCount = sql<number>`(
+  select count(distinct ${enrollments.userId}) from ${enrollments}
   where ${enrollments.courseId} = ${courses.id}
     and ${enrollments.endedAt} is null
 )`;
@@ -69,8 +71,8 @@ const lessonCountForCourse = sql<number>`(
 )`;
 
 /**
- * The most popular published courses: most active Enrollments first, newest
- * first among equals. At most `limit` rows.
+ * The most popular published courses: most learners holding an active
+ * Enrollment first, newest first among equals. At most `limit` rows.
  */
 export function listPopularCourses(limit: number, { db }: LandingDeps) {
   return db
@@ -82,7 +84,7 @@ export function listPopularCourses(limit: number, { db }: LandingDeps) {
       coverImageUrl: courses.coverImageUrl,
       instructorName: users.name,
       categoryName: categories.name,
-      enrollmentCount: activeEnrollmentCount,
+      learnerCount: activeLearnerCount,
       lessonCount: lessonCountForCourse,
     })
     .from(courses)
@@ -90,7 +92,7 @@ export function listPopularCourses(limit: number, { db }: LandingDeps) {
     .innerJoin(categories, eq(courses.categoryId, categories.id))
     .where(isPublished)
     .orderBy(
-      desc(activeEnrollmentCount),
+      desc(activeLearnerCount),
       desc(courses.createdAt),
       desc(courses.id)
     )

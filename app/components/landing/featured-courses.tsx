@@ -47,7 +47,7 @@ function FeaturedCourseCard({ course }: { course: FeaturedCourse }) {
           </span>
           <span className="flex items-center gap-1">
             <Users className="size-3" />
-            {plural(course.enrollmentCount, "learner", "learners")}
+            {plural(course.learnerCount, "learner", "learners")}
           </span>
         </CardFooter>
       </Card>

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { eq } from "drizzle-orm";
 import { createTestDb, seedBaseData } from "~/test/setup";
 import * as schema from "~/db/schema";
 import { getFeaturedCourses, getLandingStats } from "../server";
@@ -139,17 +140,28 @@ describe("getFeaturedCourses", () => {
     const featured = getFeaturedCourses(3, { db });
 
     expect(featured.map((c) => c.slug)).toEqual(["popular", "test-course"]);
-    expect(featured.map((c) => c.enrollmentCount)).toEqual([3, 1]);
+    expect(featured.map((c) => c.learnerCount)).toEqual([3, 1]);
+  });
+
+  it("counts a learner holding two active Enrollments on a course once", () => {
+    enroll(base.user.id, base.course.id);
+    enroll(base.user.id, base.course.id);
+
+    expect(getFeaturedCourses(3, { db })[0].learnerCount).toBe(1);
   });
 
   it("breaks ties newest first and stops at the limit", () => {
+    db.update(schema.courses)
+      .set({ createdAt: "2027-01-01" })
+      .where(eq(schema.courses.id, base.course.id))
+      .run();
     addCourse("old", { createdAt: "2020-01-01" });
     addCourse("new", { createdAt: "2030-01-01" });
     addCourse("middle", { createdAt: "2025-01-01" });
 
     const featured = getFeaturedCourses(3, { db });
 
-    // The seeded test-course was created today, between "middle" and "new".
+    // The seeded test-course was dated 2027, between "middle" and "new".
     expect(featured.map((c) => c.slug)).toEqual([
       "new",
       "test-course",
@@ -179,7 +191,7 @@ describe("getFeaturedCourses", () => {
       instructorName: "Test Instructor",
       categoryName: "Programming",
       lessonCount: 3,
-      enrollmentCount: 0,
+      learnerCount: 0,
     });
   });
 });
